@@ -15,6 +15,7 @@ from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
 from . import __version__, headset, update  # noqa: E402
 from .hidpp import HidppError, logitech_hidraw_nodes  # noqa: E402
 from .keyboard import Keyboard  # noqa: E402
+from .lighting import LightingService  # noqa: E402
 from .mouse import F_DPI, RATE_MS_TO_HZ, Mouse  # noqa: E402
 from .ui.art import visual  # noqa: E402
 from .ui.headset_view import HeadsetView  # noqa: E402
@@ -148,6 +149,11 @@ class MainWindow(Adw.ApplicationWindow):
         brand.append(label("HID", "hx-brand"))
         brand.append(label("RA", "hx-brand", "hx-brand-accent"))
         header.set_title_widget(brand)
+        quit_btn = Gtk.Button(icon_name="system-shutdown-symbolic",
+                              tooltip_text="Quitter complètement Hidra (le clavier reprend son propre éclairage)")
+        quit_btn.connect("clicked", lambda _b: app.quit_all())
+        header.pack_end(quit_btn)
+        self.connect("close-request", self._on_close)
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Rechercher les appareils")
         refresh.connect("clicked", lambda _b: self.refresh())
         header.pack_end(refresh)
@@ -175,6 +181,15 @@ class MainWindow(Adw.ApplicationWindow):
         self.refresh()
         if update.is_installed_copy():
             run_bg(update.check, self._update_found, lambda _e: None)
+
+    def _on_close(self, _w):
+        app = self.get_application()
+        if app.lighting.managing:
+            # keep running without a window: Hidra drives the keyboard lighting and its sleep
+            app.keep_in_background()
+            self.set_visible(False)
+            return True
+        return False
 
     # ------------------------------------------------------------ updates
     def _update_found(self, release):
@@ -214,6 +229,10 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _discovered(self, devices):
         self.devices = devices
+        app = self.get_application()
+        for d in devices:
+            if d.kind == "keyboard":
+                app.lighting.attach(d.key, d.obj)
         self.views = {}
         while (c := self.grid.get_first_child()) is not None:
             self.grid.remove(c)
@@ -276,9 +295,61 @@ class MainWindow(Adw.ApplicationWindow):
         self.nav.push(page)
 
 
+AUTOSTART = Path(GLib.get_user_config_dir()) / "autostart" / f"{APP_ID}.desktop"
+
+
+def set_autostart(enabled: bool):
+    """Start Hidra hidden at login while it manages a keyboard's lighting (installed copy only)."""
+    if not enabled:
+        AUTOSTART.unlink(missing_ok=True)
+        return
+    if not update.LAUNCHER.exists():
+        return
+    AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
+    AUTOSTART.write_text(f"""[Desktop Entry]
+Type=Application
+Name=Hidra
+Comment=Garde l'éclairage du clavier Logitech et gère sa mise en veille
+Exec={update.LAUNCHER} --background
+Icon={APP_ID}
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel
+""")
+
+
 class HidraApp(Adw.Application):
-    def __init__(self):
+    def __init__(self, background=False):
         super().__init__(application_id=APP_ID)
+        self.lighting = LightingService()
+        self.lighting.listeners.append(lambda _c: set_autostart(self.lighting.managing))
+        self.start_hidden = background
+        self._held = False
+        self._retry_id = None
+
+    def keep_in_background(self):
+        if not self._held:
+            self.hold()
+            self._held = True
+
+    def quit_all(self):
+        self.lighting.release_all()
+        self.quit()
+
+    def do_shutdown(self):
+        self.lighting.release_all()
+        Adw.Application.do_shutdown(self)
+
+    def _background_scan(self):
+        """Without a window: find the keyboards whose lighting Hidra keeps (keyboard may be off at login)."""
+        def found(devices):
+            for d in devices:
+                if d.kind == "keyboard":
+                    self.lighting.attach(d.key, d.obj)
+
+        run_bg(discover, found, lambda _e: None)
+        return not self.lighting.controllers  # keep looking every 30 s until one is found
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -293,9 +364,20 @@ class HidraApp(Adw.Application):
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 100)
 
     def do_activate(self):
-        win = self.get_active_window() or MainWindow(self)
+        if self.start_hidden:
+            self.start_hidden = False
+            self.keep_in_background()
+            if self._background_scan():
+                self._retry_id = GLib.timeout_add_seconds(30, self._background_scan)
+            return
+        win = self.get_active_window() or next(iter(self.get_windows()), None) or MainWindow(self)
+        win.set_visible(True)
         win.present()
 
 
 def main():
-    return HidraApp().run(sys.argv)
+    argv = list(sys.argv)
+    background = "--background" in argv
+    if background:
+        argv.remove("--background")
+    return HidraApp(background).run(argv)

@@ -46,6 +46,9 @@ class HidppDevice:
         self._fd: int | None = None
         self._lock = threading.Lock()
         self._features: dict[int, int] = {}
+        # notifications (events the device sends on its own): callback(feature_id, function, data)
+        self.on_event = None
+        self._listening = False
 
     # -- low level -------------------------------------------------------
     def open(self):
@@ -57,12 +60,58 @@ class HidppDevice:
             os.close(self._fd)
             self._fd = None
 
+    def _dispatch(self, d: bytes):
+        """Hand an unsolicited report (software id 0) to on_event, if anyone listens."""
+        cb = self.on_event
+        if cb is None or len(d) < 7 or d[0] not in (REPORT_SHORT, REPORT_LONG) or d[3] & 0x0F:
+            return
+        if self.index != 0xFF and d[1] != self.index:
+            return
+        feature = next((f for f, i in self._features.items() if i == d[2]), None)
+        if feature is None:
+            return
+        try:
+            cb(feature, d[3] >> 4, bytes(d[4:]))
+        except Exception:  # noqa: BLE001 - a listener bug must not break requests
+            pass
+
     def _drain(self):
         while select.select([self._fd], [], [], 0)[0]:
             try:
-                os.read(self._fd, 64)
+                self._dispatch(os.read(self._fd, 64))
             except BlockingIOError:
                 break
+
+    def listen(self, callback):
+        """Deliver the device's notifications to callback(feature_id, function, data), from a thread."""
+        self.on_event = callback
+        if self._listening:
+            return
+        self._listening = True
+        self.open()
+        threading.Thread(target=self._listen_loop, daemon=True).start()
+
+    def stop_listening(self):
+        self._listening = False
+        self.on_event = None
+
+    def _listen_loop(self):
+        while self._listening:
+            fd = self._fd
+            if fd is None:
+                break
+            try:
+                ready = select.select([fd], [], [], 0.5)[0]
+            except (OSError, ValueError):
+                break
+            if not ready:
+                continue
+            with self._lock:  # requests in flight dispatch what they read themselves
+                try:
+                    while select.select([fd], [], [], 0)[0]:
+                        self._dispatch(os.read(fd, 64))
+                except (BlockingIOError, OSError):
+                    pass
 
     def _xfer(self, feat_idx: int, func: int, params: bytes, timeout: float = 1.0) -> bytes:
         self.open()
@@ -89,6 +138,9 @@ class HidppDevice:
                 # A device behind a wireless receiver that the kernel exposes as its own node
                 # (hid-logitech-dj) answers with its real slot number (1-6), not 0xFF.
                 if self.index != 0xFF and d[1] != self.index:
+                    continue
+                if d[3] & 0x0F == 0 and d[2] not in (0xFF, 0x8F):
+                    self._dispatch(d)
                     continue
                 if d[2] == 0xFF and d[3] == feat_idx and d[4] == ((func << 4) | SW_ID):
                     raise HidppError(f"erreur HID++ : {ERRORS.get(d[5], d[5])}")
