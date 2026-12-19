@@ -1,0 +1,405 @@
+/* Hidra — dark gaming theme */
+@define-color hx_bg #000000;
+@define-color hx_panel #12151a;
+@define-color hx_panel2 #191d24;
+@define-color hx_line #232326;
+@define-color hx_text #e9edf2;
+@define-color hx_dim #8b8d93;
+@define-color hx_accent #1fb6ff;
+@define-color hx_accent2 #6b5cff;
+@define-color hx_warn #ff8a1f;
+
+window.hidra {
+  background-color: #000000;
+  background-image: none;
+  color: @hx_text;
+}
+
+
+.hidra headerbar {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  min-height: 58px;
+  padding: 0 12px;
+}
+.hidra headerbar button {
+  background: alpha(white, 0.04);
+  border: 1px solid @hx_line;
+  border-radius: 10px;
+  box-shadow: none;
+  min-height: 34px;
+  min-width: 34px;
+}
+.hidra headerbar button:hover { background: alpha(@hx_accent, 0.15); border-color: alpha(@hx_accent, 0.6); }
+.hidra .navigation-view, .hidra toolbarview, .hidra navigation-view, .hidra scrolledwindow, .hidra viewport { background: transparent; }
+
+.hx-brand { font-size: 22px; font-weight: 900; letter-spacing: 6px; }
+.hx-brand-accent { color: @hx_accent; }
+.hx-title { font-size: 28px; font-weight: 800; }
+.hx-h2 { font-size: 17px; font-weight: 800; }
+label.hx-dim, .hx-dim { color: @hx_dim; }
+label.hx-section {
+  font-size: 11px; font-weight: 800; letter-spacing: 2px; color: @hx_dim;
+}
+label.hx-accent { color: @hx_accent; }
+label.hx-warn { color: @hx_warn; }
+.hx-big { font-size: 64px; font-weight: 900; }
+.hx-unit { font-size: 20px; font-weight: 700; color: @hx_dim; }
+.hx-mono { font-family: monospace; }
+
+.hx-card {
+  background-image: none;
+  background-color: #0f0f11;
+  border: 1px solid @hx_line;
+  border-radius: 16px;
+  padding: 20px 22px;
+}
+
+/* home device cards */
+box.hx-device-card {
+  background-image: none;
+  background-color: #0f0f11;
+  border: 1px solid @hx_line;
+  border-radius: 20px;
+  padding: 26px 22px 22px 22px;
+  box-shadow: none;
+  min-width: 250px;
+  min-height: 290px;
+  transition: all 180ms ease-out;
+}
+box.hx-device-card:hover {
+  border-color: alpha(@hx_accent, 0.75);
+  box-shadow: 0 0 32px alpha(@hx_accent, 0.22), inset 0 0 40px alpha(@hx_accent, 0.06);
+}
+.hx-halo {
+  border-radius: 999px;
+  min-width: 140px; min-height: 140px;
+  background-image: radial-gradient(circle, alpha(@hx_accent, 0.28) 0%, alpha(@hx_accent, 0.06) 55%, transparent 72%);
+}
+.hx-halo image { color: @hx_accent; }
+.hx-kind { font-size: 11px; font-weight: 800; letter-spacing: 3px; color: @hx_accent; }
+.hx-status-chip {
+  background: alpha(white, 0.05);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* left rail tabs */
+.hx-rail {
+  background: #050506;
+  border-right: 1px solid @hx_line;
+  padding: 14px 10px;
+}
+.hx-rail button {
+  background: transparent;
+  border: none;
+  border-radius: 12px;
+  box-shadow: none;
+  padding: 12px 10px;
+  min-width: 92px;
+  color: @hx_dim;
+}
+.hx-rail button label { color: @hx_dim; font-size: 11px; font-weight: 800; letter-spacing: 1px; }
+.hx-rail button image { color: @hx_dim; }
+.hx-rail button:hover { background: alpha(white, 0.05); }
+.hx-rail button:checked { background: alpha(@hx_accent, 0.14); box-shadow: inset 3px 0 0 @hx_accent; }
+.hx-rail button:checked label, .hx-rail button:checked image { color: @hx_accent; }
+
+/* segmented control */
+.hx-seg {
+  background: #070708;
+  border: 1px solid @hx_line;
+  border-radius: 12px;
+  padding: 4px;
+}
+.hx-seg button {
+  background: none;
+  border: none;
+  border-radius: 9px;
+  box-shadow: none;
+  padding: 8px 16px;
+  font-weight: 800;
+  min-height: 0;
+}
+.hx-seg button label { color: @hx_dim; }
+.hx-seg button:hover label { color: @hx_text; }
+.hx-seg button:checked {
+  background-image: linear-gradient(90deg, @hx_accent2, @hx_accent);
+  box-shadow: 0 0 14px alpha(@hx_accent, 0.35);
+}
+.hx-seg button:checked label { color: #00131d; }
+
+/* buttons */
+button.hx-btn {
+  background: #1a1a1d;
+  border: 1px solid @hx_line;
+  border-radius: 10px;
+  padding: 8px 16px;
+  box-shadow: none;
+  font-weight: 700;
+}
+button.hx-btn:hover { border-color: alpha(@hx_accent, 0.6); background: #222226; }
+button.hx-btn:disabled { opacity: 0.4; }
+button.hx-primary {
+  background-image: linear-gradient(90deg, @hx_accent2, @hx_accent);
+  border: none;
+  border-radius: 10px;
+  padding: 10px 22px;
+  box-shadow: 0 0 22px alpha(@hx_accent, 0.35);
+}
+button.hx-primary label { color: #00131d; font-weight: 900; }
+button.hx-primary:hover { box-shadow: 0 0 30px alpha(@hx_accent, 0.55); }
+button.hx-flat { background: transparent; border: none; box-shadow: none; }
+button.hx-flat:hover { background: alpha(white, 0.06); }
+
+/* DPI level chips */
+button.hx-chip {
+  background: #121214;
+  border: 1px solid @hx_line;
+  border-radius: 12px;
+  padding: 10px 16px;
+  box-shadow: none;
+  min-width: 96px;
+}
+button.hx-chip:hover { border-color: alpha(@hx_accent, 0.5); }
+button.hx-chip:checked {
+  background: alpha(@hx_accent, 0.12);
+  border-color: @hx_accent;
+  box-shadow: 0 0 16px alpha(@hx_accent, 0.25);
+}
+.hx-chip-value { font-size: 18px; font-weight: 900; }
+.hx-badge {
+  font-size: 9px; font-weight: 900; letter-spacing: 1px;
+  border-radius: 6px; padding: 1px 6px;
+  background: alpha(@hx_accent, 0.2); color: @hx_accent;
+}
+.hx-badge-warn { background: alpha(@hx_warn, 0.2); color: @hx_warn; }
+
+/* setting rows inside cards */
+.hx-row { padding: 10px 0; }
+.hx-row + .hx-row { border-top: 1px solid alpha(white, 0.05); }
+.hx-row-title { font-weight: 700; }
+
+/* scales */
+.hidra scale trough {
+  background: #26262a;
+  min-height: 6px;
+  border-radius: 999px;
+  border: none;
+}
+.hidra scale highlight {
+  background-image: linear-gradient(90deg, @hx_accent2, @hx_accent);
+  border-radius: 999px;
+  border: none;
+}
+.hidra scale slider {
+  background: white;
+  min-width: 18px; min-height: 18px;
+  margin: -7px;
+  border-radius: 999px;
+  border: none;
+  box-shadow: 0 0 0 3px alpha(@hx_accent, 0.35), 0 0 12px alpha(@hx_accent, 0.6);
+}
+.hidra scale value { color: @hx_dim; font-weight: 700; }
+.hidra scale:disabled { opacity: 0.35; }
+
+.hidra switch {
+  background: #2c2c30;
+  border: none;
+  border-radius: 999px;
+  box-shadow: none;
+}
+.hidra switch:checked { background-image: linear-gradient(90deg, @hx_accent2, @hx_accent); }
+.hidra switch slider { background: white; border-radius: 999px; box-shadow: none; border: none; }
+
+.hidra entry, .hidra spinbutton {
+  background: #070708;
+  border: 1px solid @hx_line;
+  border-radius: 10px;
+  box-shadow: none;
+  color: @hx_text;
+}
+.hidra entry:focus-within, .hidra spinbutton:focus-within { border-color: @hx_accent; }
+.hidra spinbutton text { font-weight: 800; }
+.hidra spinbutton button { background: transparent; border: none; box-shadow: none; }
+
+.hidra dropdown > button, .hidra menubutton > button {
+  background: #141416;
+  border: 1px solid @hx_line;
+  border-radius: 10px;
+  box-shadow: none;
+  padding: 6px 12px;
+  font-weight: 700;
+}
+.hidra dropdown > button:hover, .hidra menubutton > button:hover { border-color: alpha(@hx_accent, 0.6); }
+
+.hidra popover > contents {
+  background: #141416;
+  border: 1px solid @hx_line;
+  border-radius: 14px;
+  box-shadow: 0 12px 40px black;
+  padding: 8px;
+}
+.hidra popover label { color: @hx_text; }
+.hidra popover row:hover, .hidra popover modelbutton:hover { background: alpha(@hx_accent, 0.15); }
+.hx-menu button {
+  background: transparent; border: none; box-shadow: none;
+  border-radius: 8px; padding: 6px 12px;
+}
+.hx-menu button:hover { background: alpha(@hx_accent, 0.15); }
+.hx-menu button.hx-current label { color: @hx_accent; font-weight: 800; }
+
+/* color swatches */
+button.hx-swatch {
+  min-width: 30px; min-height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid alpha(white, 0.12);
+  box-shadow: none;
+}
+button.hx-swatch:hover { border-color: white; }
+button.hx-swatch.hx-current { border-color: white; box-shadow: 0 0 0 3px alpha(@hx_accent, 0.6); }
+
+/* bottom save bar */
+.hx-savebar {
+  background: alpha(#0b0b0c, 0.97);
+  border-top: 1px solid alpha(@hx_accent, 0.45);
+  padding: 12px 24px;
+  box-shadow: 0 -10px 30px alpha(black, 0.5);
+}
+
+/* mode choice cards */
+button.hx-choice {
+  background: #121214;
+  border: 1px solid @hx_line;
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: none;
+}
+button.hx-choice:hover { border-color: alpha(@hx_accent, 0.5); }
+button.hx-choice.hx-current { border-color: @hx_accent; background: alpha(@hx_accent, 0.08); box-shadow: 0 0 18px alpha(@hx_accent, 0.2); }
+
+/* profile cards */
+.hx-profile { border-radius: 14px; }
+.hx-profile.hx-current { border-color: @hx_accent; box-shadow: 0 0 22px alpha(@hx_accent, 0.18); }
+
+.hx-codebox {
+  background: #07090b;
+  border: 1px solid @hx_line;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+toast { background: #1a1a1d; border: 1px solid alpha(@hx_accent, 0.5); border-radius: 12px; }
+toast label { color: @hx_text; }
+
+
+.hx-halo-small {
+  border-radius: 999px;
+  background-image: radial-gradient(circle, alpha(@hx_accent, 0.26) 0%, alpha(@hx_accent, 0.06) 45%, transparent 70%);
+}
+.hx-halo-small image { color: @hx_accent; }
+
+/* profile bar */
+.hx-profilebar {
+  background: #0b0b0d;
+  border: 1px solid @hx_line;
+  border-radius: 14px;
+  padding: 8px 14px;
+}
+button.hx-pill {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  box-shadow: none;
+  padding: 6px 14px;
+}
+button.hx-pill:hover { background: alpha(white, 0.05); }
+button.hx-pill:checked { background: alpha(@hx_accent, 0.12); border-color: @hx_accent; }
+.hx-pill-num { font-weight: 900; }
+
+/* button assignment cards */
+.hx-num {
+  min-width: 34px; min-height: 34px;
+  border-radius: 999px;
+  background: alpha(@hx_accent, 0.15);
+  color: @hx_accent;
+  font-weight: 900;
+}
+
+/* two-pane action menu */
+.hx-menu-cats button {
+  background: transparent; border: none; box-shadow: none;
+  border-radius: 8px; padding: 8px 12px;
+}
+.hx-menu-cats button label { color: @hx_dim; font-weight: 700; }
+.hx-menu-cats button:hover { background: alpha(white, 0.05); }
+.hx-menu-cats button:checked { background: alpha(@hx_accent, 0.14); }
+.hx-menu-cats button:checked label { color: @hx_accent; }
+.hx-menu button label { font-weight: 600; }
+
+/* equalizer */
+.hx-eq scale trough { min-width: 6px; min-height: 0; }
+.hx-eq scale value { font-size: 11px; }
+.hx-eq scale marks { color: alpha(white, 0.25); }
+
+/* community equalizers */
+.hx-community { padding: 14px 16px; border-radius: 12px; background: alpha(white, 0.025); border: 1px solid @hx_line; }
+.hx-eqpill { background: alpha(white, 0.04); border-radius: 10px; }
+.hx-eqpill button.hx-pill { padding: 6px 4px 6px 14px; }
+button.hx-pill-x { background: transparent; box-shadow: none; border: none; min-width: 24px; min-height: 24px;
+  padding: 2px; margin-right: 4px; border-radius: 999px; color: @hx_dim; }
+button.hx-pill-x:hover { background: alpha(white, 0.08); color: @hx_text; }
+.hx-accent-text { color: @hx_accent; }
+.hx-strong { font-weight: 700; }
+
+/* dialogs */
+window.hidra dialog sheet { background-color: #111214; color: @hx_text; }
+window.hidra dialog headerbar { background: transparent; box-shadow: none; }
+.hx-list { background: transparent; }
+.hx-list row { border-radius: 10px; }
+.hx-list row:hover { background: alpha(white, 0.05); }
+window.hidra dialog sheet { border: 1px solid @hx_line; border-radius: 18px; box-shadow: 0 24px 70px rgba(0,0,0,0.85); }
+window.hidra dialog dimming { background-color: rgba(0,0,0,0.6); }
+window.hidra dialog.alert .body-scrolled-window > viewport > * { margin: 14px 18px 8px; }
+window.hidra dialog.alert .response-area { border-top: 1px solid @hx_line; }
+window.hidra dialog.alert .response-area button { background: transparent; border: none; border-radius: 0; box-shadow: none; min-height: 46px; }
+window.hidra dialog.alert .response-area button + button { border-left: 1px solid @hx_line; }
+window.hidra dialog.alert .response-area button:hover { background: alpha(white, 0.05); }
+window.hidra dialog.alert .response-area button.destructive-action { color: #ff5a5a; font-weight: 800; }
+window.hidra dialog.alert .response-area button.suggested-action { color: @hx_accent; font-weight: 800; }
+
+/* buttons tab */
+.hx-btnlist { background: transparent; }
+.hx-btnlist row { border-radius: 12px; margin-bottom: 4px; border: 1px solid transparent; background: #0f0f11; }
+.hx-btnlist row:hover { background: #15161a; }
+.hx-btnlist row:selected { background: alpha(@hx_accent, 0.10); border-color: @hx_accent; }
+.hx-btnlist row:selected label.hx-strong { color: @hx_accent; }
+.hx-badge-mod { font-size: 10px; font-weight: 800; color: @hx_warn; background: alpha(@hx_warn, 0.12);
+  border-radius: 999px; padding: 2px 8px; }
+.hx-title-sm { font-size: 20px; font-weight: 800; }
+.hx-group-title { font-weight: 700; color: @hx_dim; margin-top: 6px; }
+button.hx-tile { background: #15161a; border: 1px solid @hx_line; border-radius: 12px; padding: 10px 14px;
+  box-shadow: none; min-height: 44px; }
+button.hx-tile label { color: @hx_text; }
+button.hx-tile label.hx-dim { color: @hx_dim; font-size: 12px; }
+button.hx-tile:hover { background: #1b1d22; border-color: alpha(@hx_accent, 0.5); }
+button.hx-tile.hx-current { background: alpha(@hx_accent, 0.12); border-color: @hx_accent;
+  box-shadow: 0 0 16px alpha(@hx_accent, 0.2); }
+button.hx-tile.hx-current label.hx-strong { color: @hx_accent; }
+
+/* keyboard page */
+.hx-callout { border-color: alpha(@hx_accent, 0.35); background: alpha(@hx_accent, 0.05); }
+.hx-callout image { color: @hx_accent; }
+textview.hx-report, textview.hx-report text { background: #07090b; color: @hx_text; font-size: 12px; }
+textview.hx-report { border: 1px solid @hx_line; border-radius: 10px; }
+
+/* update banner */
+banner > revealer > widget { background: alpha(@hx_accent, 0.12); border-bottom: 1px solid alpha(@hx_accent, 0.35); padding: 4px 12px; }
+banner label { color: @hx_text; font-weight: 700; }
+banner button { background: @hx_accent; border-radius: 8px; padding: 4px 16px; box-shadow: none; border: none; }
+banner button label { color: #00131d; font-weight: 900; }
+banner button:hover { box-shadow: 0 0 18px alpha(@hx_accent, 0.5); }

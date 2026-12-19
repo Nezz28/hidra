@@ -1,0 +1,3 @@
+# Hidra : accès aux périphériques Logitech (souris, claviers, casques) pour l'utilisateur connecté.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:046D:*", TAG+="uaccess"
