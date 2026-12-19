@@ -16,6 +16,8 @@ from .widgets import BatteryRing, Segmented, button, card, label, run_bg, scale,
 CONFIG_DIR = Path(GLib.get_user_config_dir()) / "hidra"
 STATE = CONFIG_DIR / "headset.json"
 INSTALL_CMD = "sudo dnf install headsetcontrol"
+SAVER_SLEEP_MIN = 5
+LOW_BATTERY = 20
 
 
 def _saved() -> dict:
@@ -110,6 +112,7 @@ class HeadsetView(Gtk.Box):
 
         audio = card(section("Micro"), spacing=4)
         other = card(section("Casque"), spacing=4)
+        self.ctl_widgets = {}
         live_sidetone = headset.sidetone_level(dev)
         for cap, flag, title, kind, rng in headset.CONTROLS:
             if cap not in caps:
@@ -130,6 +133,7 @@ class HeadsetView(Gtk.Box):
                 w.connect("value-changed", self._debounced, cap, flag)
             target = audio if cap in ("sidetone", "microphone mute led brightness") else other
             target.append(setting_row(title, sub, w))
+            self.ctl_widgets[cap] = w
 
         row = Gtk.Box(spacing=18, homogeneous=True)
         for c in (audio, other):
@@ -137,9 +141,65 @@ class HeadsetView(Gtk.Box):
                 row.append(c)
         if row.get_first_child() is not None:
             page.append(row)
+        if "battery" in caps:
+            page.append(self._battery_card(caps, saved))
         if "equalizer preset" in caps or "equalizer" in caps:
             page.append(self._equalizer(dev, caps, saved))
         self._set(scrolled(page))
+
+    # ------------------------------------------------------------ battery
+    def _battery_card(self, caps, saved):
+        c = card(section("Batterie"), spacing=4)
+        saver_caps = [x for x in ("lights", "inactive time") if x in caps]
+        if saver_caps:
+            sw = Gtk.Switch(active=bool(saved.get("battery_saver")))
+            sw.connect("notify::active", lambda s, _p: self._on_saver(s.get_active(), saver_caps))
+            parts = []
+            if "lights" in caps:
+                parts.append("coupe l'éclairage")
+            if "inactive time" in caps:
+                parts.append(f"met le casque en veille après {SAVER_SLEEP_MIN} min sans son")
+            c.append(setting_row("Économie de batterie",
+                                 f"Le casque dure plus longtemps : Hidra {' et '.join(parts)}. "
+                                 "En désactivant, tes réglages d'avant reviennent.", sw))
+        alert = Gtk.Switch(active=bool(saved.get("battery_alert")))
+        alert.connect("notify::active", lambda s, _p: self._on_alert(s.get_active()))
+        c.append(setting_row("Alerte batterie faible",
+                             f"Une notification quand le casque passe sous {LOW_BATTERY} % : Hidra reste alors "
+                             "ouvert en arrière-plan et se lance à la connexion.", alert))
+        c.append(label("Ce casque ne permet pas de limiter sa charge (pas de seuil à 80 % comme sur certains "
+                       "ordinateurs portables) : ni G HUB ni HeadsetControl ne le proposent pour lui.",
+                       "hx-dim", wrap=True, margin_top=6))
+        return c
+
+    def _on_saver(self, on, saver_caps):
+        saved = _saved()
+        if on:
+            prev = {cap: saved.get(cap, 1 if cap == "lights" else 0) for cap in saver_caps}
+            self._store({"battery_saver": True, "battery_saver_prev": prev})
+            target = {"lights": 0, "inactive time": SAVER_SLEEP_MIN}
+        else:
+            self._store({"battery_saver": False})
+            target = saved.get("battery_saver_prev") or {}
+        for cap in saver_caps:
+            if cap not in target:
+                continue
+            value = int(target[cap])
+            flag = next(f for c, f, *_r in headset.CONTROLS if c == cap)
+            w = self.ctl_widgets.get(cap)
+            # moving the control applies the value through its own handler
+            if isinstance(w, Gtk.Switch) and w.get_active() != bool(value):
+                w.set_active(bool(value))
+                continue
+            if isinstance(w, Gtk.Scale) and int(w.get_value()) != value:
+                w.set_value(value)
+                continue
+            self._apply(cap, flag, value)
+        self.win.toast("Économie de batterie activée" if on else "Réglages d'avant rétablis")
+
+    def _on_alert(self, on):
+        self._store({"battery_alert": on})
+        self.win.get_application().refresh_background()
 
     # ------------------------------------------------------------ equalizer
     def _equalizer(self, dev, caps, saved):

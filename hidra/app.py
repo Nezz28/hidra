@@ -10,7 +10,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import __version__, headset, update  # noqa: E402
 from .hidpp import HidppError, logitech_hidraw_nodes  # noqa: E402
@@ -18,7 +18,8 @@ from .keyboard import Keyboard  # noqa: E402
 from .lighting import LightingService  # noqa: E402
 from .mouse import F_DPI, RATE_MS_TO_HZ, Mouse  # noqa: E402
 from .ui.art import visual  # noqa: E402
-from .ui.headset_view import HeadsetView  # noqa: E402
+from .ui.headset_view import LOW_BATTERY, HeadsetView  # noqa: E402
+from .ui.headset_view import _saved as headset_state  # noqa: E402
 from .ui.keyboard_view import KeyboardView  # noqa: E402
 from .ui.mouse_view import MouseView  # noqa: E402
 from .ui.webcam_view import WebcamView  # noqa: E402
@@ -59,6 +60,7 @@ def _hidpp_device(path: str, product_id: int, index: int, connection: str, key: 
     if dtype in (8, 9):  # headsets and webcams are handled elsewhere
         m.dev.close()
         return None
+    m.connection = connection
     if m.dev.has(F_DPI) and dtype not in (0, 2):
         status = ""
         try:
@@ -184,7 +186,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_close(self, _w):
         app = self.get_application()
-        if app.lighting.managing:
+        if app.wants_background():
             # keep running without a window: Hidra drives the keyboard lighting and its sleep
             app.keep_in_background()
             self.set_visible(False)
@@ -231,8 +233,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.devices = devices
         app = self.get_application()
         for d in devices:
-            if d.kind == "keyboard":
-                app.lighting.attach(d.key, d.obj)
+            if d.kind in ("keyboard", "mouse"):
+                app.lighting.attach(d.key, d.obj, d.kind)
         self.views = {}
         while (c := self.grid.get_first_child()) is not None:
             self.grid.remove(c)
@@ -323,10 +325,42 @@ class HidraApp(Adw.Application):
     def __init__(self, background=False):
         super().__init__(application_id=APP_ID)
         self.lighting = LightingService()
-        self.lighting.listeners.append(lambda _c: set_autostart(self.lighting.managing))
+        self.lighting.listeners.append(lambda _c: self.refresh_background())
+        self._battery_alerted = False
         self.start_hidden = background
         self._held = False
         self._retry_id = None
+
+    def wants_background(self) -> bool:
+        """Hidra keeps running without a window while it drives lighting or watches the headset battery."""
+        return self.lighting.managing or bool(headset_state().get("battery_alert"))
+
+    def refresh_background(self):
+        set_autostart(self.wants_background())
+
+    def _check_headset_battery(self):
+        if not headset_state().get("battery_alert") or not headset.available():
+            return True
+
+        def read():
+            devs = headset.query()
+            return headset.battery(devs[0]) if devs else ("", None)
+
+        def got(result):
+            status, level = result
+            if level is None:
+                return
+            if status == "en charge" or level > LOW_BATTERY + 5:
+                self._battery_alerted = False
+            elif level <= LOW_BATTERY and not self._battery_alerted:
+                self._battery_alerted = True
+                n = Gio.Notification.new("Batterie du casque faible")
+                n.set_body(f"Il reste {level} % : pense à le recharger.")
+                n.set_icon(Gio.ThemedIcon.new("battery-caution-symbolic"))
+                self.send_notification("headset-battery", n)
+
+        run_bg(read, got, lambda _e: None)
+        return True
 
     def keep_in_background(self):
         if not self._held:
@@ -342,11 +376,11 @@ class HidraApp(Adw.Application):
         Adw.Application.do_shutdown(self)
 
     def _background_scan(self):
-        """Without a window: find the keyboards whose lighting Hidra keeps (keyboard may be off at login)."""
+        """Without a window: find the devices whose lighting Hidra keeps (they may be off at login)."""
         def found(devices):
             for d in devices:
-                if d.kind == "keyboard":
-                    self.lighting.attach(d.key, d.obj)
+                if d.kind in ("keyboard", "mouse"):
+                    self.lighting.attach(d.key, d.obj, d.kind)
 
         run_bg(discover, found, lambda _e: None)
         return not self.lighting.controllers  # keep looking every 30 s until one is found
@@ -362,6 +396,8 @@ class HidraApp(Adw.Application):
         # above the user's gtk.css (KDE/Breeze writes one), so the theme looks the same everywhere
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 100)
+        GLib.timeout_add_seconds(20, lambda: (self._check_headset_battery(), False)[1])
+        GLib.timeout_add_seconds(300, self._check_headset_battery)
 
     def do_activate(self):
         if self.start_hidden:

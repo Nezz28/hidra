@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from gi.repository import Adw, Gdk, GLib, Gtk, Pango
+from gi.repository import GLib, Gtk, Pango
 
 from .. import __version__
 from ..hidpp import HidppError
 from ..keyboard import DISABLE_KEYS, MODE_ONBOARD, Keyboard
-from ..lighting import EFFECTS, LightingController, ZoneEffect
+from ..lighting import LightingController
+from .report_dialog import show_report
+from .rgb_card import RgbCard
 from .art import visual
 from .widgets import BatteryRing, Segmented, button, card, label, run_bg, scale, scrolled, section, setting_row
-
-
-SWATCHES = ["1fb6ff", "2b5cff", "8a2bff", "ff2bd6", "ff2b2b", "ff8a1f", "ffd21f", "2bff6b", "ffffff"]
 
 
 class KeyboardView(Gtk.Box):
@@ -24,11 +23,8 @@ class KeyboardView(Gtk.Box):
         self._bri_pending = None
         self._bri_busy = False
         self.app = window.get_application()
-        self.ctrl: LightingController | None = self.app.lighting.attach(key, kb)
-        self.rgb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self._rgb_shape = None
-        self._quiet = False
-        self.app.lighting.listeners.append(self._ctrl_changed)
+        self.ctrl: LightingController | None = self.app.lighting.attach(key, kb, "keyboard")
+        self.rgb_card = RgbCard(self.app, self.ctrl, "le clavier") if self.ctrl else None
         self.reload()
 
     def _set(self, child):
@@ -121,12 +117,11 @@ class KeyboardView(Gtk.Box):
         page.append(self._hero(f"Connecté {how}. Les réglages changent tout de suite sur le clavier.",
                                battery=st.get("battery")))
         page.append(self._experimental())
-        if self.ctrl is not None:
-            if self.rgb_box.get_parent() is not None:
-                self.rgb_box.get_parent().remove(self.rgb_box)
-            page.append(self.rgb_box)
-            self._rgb_shape = None
-            self._rebuild_rgb()
+        if self.rgb_card is not None:
+            if self.rgb_card.get_parent() is not None:
+                self.rgb_card.get_parent().remove(self.rgb_card)
+            page.append(self.rgb_card)
+            self.rgb_card.rebuild(force=True)
 
         cards = []
         if kb.brightness and st.get("brightness") is not None:
@@ -177,118 +172,6 @@ class KeyboardView(Gtk.Box):
                 "Éclairage", lambda: self.kb.set_light_on(s.get_active())))
             c.append(setting_row("Rétroéclairage allumé", None, sw))
         return c
-
-    # ------------------------------------------------------------ colours and effects
-    def _ctrl_changed(self, c):
-        if c is self.ctrl and self.rgb_box.get_root() is not None:
-            self._rebuild_rgb()
-
-    def _status_text(self) -> str:
-        c = self.ctrl
-        if not c.config.managed:
-            return "Le clavier utilise son propre éclairage."
-        if not c.claimed:
-            text = "Le clavier ne répond pas : l'éclairage sera appliqué dès qu'il se reconnecte."
-            return text + (f" ({c.error})" if c.error else "")
-        state = {c.ACTIVE: "actif", c.IDLE: "lumière baissée, le clavier n'est pas utilisé",
-                 c.SLEEPING: "éteint jusqu'à la prochaine touche"}[c.state]
-        text = f"Éclairage géré par Hidra : {state}."
-        return text + (f" Dernière erreur : {c.error}" if c.error else "")
-
-    def _rebuild_rgb(self):
-        c = self.ctrl
-        shape = (c.config.managed, len(c.zones))
-        if shape == self._rgb_shape and hasattr(self, "rgb_status"):
-            self.rgb_status.set_label(self._status_text())
-            return
-        self._rgb_shape = shape
-        while (w := self.rgb_box.get_first_child()) is not None:
-            self.rgb_box.remove(w)
-        box = card(section("Couleurs et effets"), spacing=10)
-        sw = Gtk.Switch(active=c.config.managed)
-        sw.connect("notify::active", lambda s, _p: self._on_managed(s.get_active()))
-        box.append(setting_row(
-            "Hidra gère l'éclairage",
-            "Hidra garde tes couleurs et baisse puis éteint l'éclairage quand tu n'utilises plus le clavier, "
-            "comme G HUB. Pour ça, il reste ouvert en arrière-plan quand tu fermes la fenêtre et se lance tout "
-            "seul à la connexion. Le bouton ⏻ de l'accueil le quitte complètement et rend au clavier son "
-            "propre éclairage.", sw))
-        self.rgb_status = label(self._status_text(), "hx-dim", wrap=True)
-        box.append(self.rgb_status)
-        if c.config.managed:
-            if not c.zones:
-                box.append(label("Lecture de l'éclairage du clavier…", "hx-dim"))
-            for zone in c.zones:
-                box.append(self._zone_editor(zone))
-        self.rgb_box.append(box)
-
-    def _on_managed(self, on):
-        self.ctrl.set_managed(on)
-        self._rebuild_rgb()
-
-    def _zone_editor(self, zone):
-        c = self.ctrl
-        eff = c.zone_effect(zone)
-        choices = zone.choices()
-        wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=10)
-        wrap.append(label(zone.name, "hx-h2"))
-        seg = Segmented([EFFECTS[e][0] for e in choices])
-        seg.set_selected(choices.index(eff.effect) if eff.effect in choices else -1)
-        wrap.append(seg)
-
-        colors = Gtk.Box(spacing=8)
-        custom = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False))
-        rgba = Gdk.RGBA()
-        rgba.parse("#" + eff.color)
-        custom.set_rgba(rgba)
-        for hexc in SWATCHES:
-            b = Gtk.Button()
-            b.add_css_class("hx-swatch")
-            prov = Gtk.CssProvider()
-            prov.load_from_string(f"button {{ background: #{hexc}; }}")
-            b.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 200)
-
-            def pick(_b, h=hexc):
-                v = Gdk.RGBA()
-                v.parse("#" + h)
-                custom.set_rgba(v)
-
-            b.connect("clicked", pick)
-            colors.append(b)
-        colors.append(custom)
-        color_row = setting_row("Couleur", None, colors)
-        speed = scale(1, 20, 0.5, eff.period / 1000, width=240, digits=1, fmt=lambda v: f"{v:.1f} s")
-        speed_row = setting_row("Durée d'un cycle", None, speed)
-        dirs = [(1, "→"), (6, "←"), (2, "↓"), (7, "↑"), (3, "Centre")]
-        dseg = Segmented([t for _, t in dirs])
-        dseg.set_selected(next((i for i, (v, _t) in enumerate(dirs) if v == eff.direction), 0))
-        dir_row = setting_row("Sens de la vague", None, dseg)
-        for w in (color_row, speed_row, dir_row):
-            wrap.append(w)
-
-        def visibility(eid):
-            layout = EFFECTS.get(eid, ("", {}))[1]
-            color_row.set_visible("color" in layout)
-            speed_row.set_visible("period" in layout)
-            dir_row.set_visible("direction" in layout)
-
-        def changed(*_a):
-            i = seg.get_selected()
-            if i < 0:
-                return
-            eid = choices[i]
-            visibility(eid)
-            rgba = custom.get_rgba()
-            hexc = "".join(f"{round(v * 255):02x}" for v in (rgba.red, rgba.green, rgba.blue))
-            c.set_zone(zone.index, ZoneEffect(effect=eid, color=hexc, period=int(speed.get_value() * 1000),
-                                              direction=dirs[max(dseg.get_selected(), 0)][0]))
-
-        visibility(eff.effect)
-        seg.connect("changed", changed)
-        custom.connect("notify::rgba", changed)
-        speed.connect("value-changed", changed)
-        dseg.connect("changed", changed)
-        return wrap
 
     def _on_brightness(self, value):
         self._bri_pending = value
@@ -375,40 +258,6 @@ class KeyboardView(Gtk.Box):
         return c
 
     # ------------------------------------------------------------ report
+
     def _show_report(self):
-        dialog = Adw.Dialog(title="Rapport du clavier", content_width=720, content_height=600)
-        view = Adw.ToolbarView()
-        view.add_top_bar(Adw.HeaderBar())
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_start=24, margin_end=24,
-                       margin_top=8, margin_bottom=24)
-        body.append(label("Ce rapport décrit le clavier (son nom, ce qu'il sait faire, ses réglages actuels). "
-                          "Il ne contient rien de personnel. Copie-le et envoie-le par message.", "hx-dim",
-                          wrap=True))
-        text = Gtk.TextView(editable=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
-                            top_margin=12, bottom_margin=12, left_margin=12, right_margin=12)
-        text.add_css_class("hx-report")
-        text.get_buffer().set_text("Lecture du clavier…")
-        body.append(Gtk.ScrolledWindow(child=text, vexpand=True))
-        actions = Gtk.Box(spacing=10, halign=Gtk.Align.END)
-        copy = button("Copier le rapport", "hx-btn", "hx-primary")
-        copy.set_sensitive(False)
-        actions.append(copy)
-        body.append(actions)
-        view.set_content(body)
-        dialog.set_child(view)
-
-        def ready(report):
-            text.get_buffer().set_text(report)
-            copy.set_sensitive(True)
-
-        def do_copy(_b):
-            buf = text.get_buffer()
-            data = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
-            Gdk.Display.get_default().get_clipboard().set_content(
-                Gdk.ContentProvider.new_for_bytes("text/plain;charset=utf-8", GLib.Bytes.new(data.encode())))
-            self.win.toast("Rapport copié : colle-le dans un message")
-
-        copy.connect("clicked", do_copy)
-        run_bg(lambda: self.kb.report(__version__), ready,
-               lambda e: text.get_buffer().set_text(f"Lecture impossible : {e}"))
-        dialog.present(self.win)
+        show_report(self.win, lambda: self.kb.report(__version__), "le clavier")

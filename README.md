@@ -51,10 +51,18 @@ GPL-3.0-or-later (voir `LICENSE`). La liste des noms de fonctions HID++ vient du
 
 Tout est écrit dans la mémoire de la souris : ça marche ensuite sur n'importe quel PC, sans Hidra.
 
+Les souris plus récentes (G502 X PLUS…) utilisent un autre format de profils, pas encore compris : Hidra leur
+propose la *Sensibilité* et un onglet *Éclairage* expérimental (couleurs et effets gérés par Hidra en arrière-plan,
+comme pour les claviers). Le bouton « Rapport » en haut de la page Souris donne un texte à envoyer pour aider à
+ajouter les boutons et les profils.
+
 **Casques** — batterie, retour micro, éclairage, mise en veille, annonces vocales, préréglages d'égaliseur,
 via [HeadsetControl](https://github.com/Sapd/HeadsetControl) (`sudo dnf install headsetcontrol`).
+**Économie de batterie** (coupe l'éclairage et met le casque en veille après 5 min) et **alerte de batterie faible**
+(notification sous 20 %, Hidra reste alors en arrière-plan). Le G522 ne permet pas de limiter sa charge.
 Égaliseur 10 bandes, et **égaliseurs de la communauté** : recherche dans [AutoEq](https://github.com/jaakkopasanen/AutoEq),
-import d'un fichier EqualizerAPO / AutoEq (`ParametricEQ.txt`, `GraphicEQ.txt`) ou collage du texte. Hidra recalcule
+insensible aux espaces et aux fautes ; si ton modèle n'a pas été mesuré, Hidra le dit et montre les plus proches.
+Import d'un fichier EqualizerAPO / AutoEq (`ParametricEQ.txt`, `GraphicEQ.txt`) ou collage du texte. Hidra recalcule
 le profil en 10 filtres de ±6 dB (la limite du casque) et montre l'écart avant de l'appliquer.
 Si la version de ta distribution ne connaît pas ton casque, une version compilée dans `~/.local/bin` est utilisée en priorité.
 
@@ -68,7 +76,8 @@ le clavier n'est plus utilisé puis l'éteint, et la rallume à la première tou
 complètement Hidra et rend au clavier son propre éclairage. Les couleurs touche par touche et les touches G ne
 sont pas encore gérées. Le bouton « Voir le rapport du clavier » donne un texte à envoyer pour aider à les ajouter.
 
-**Webcams** — tous les réglages UVC (image, exposition, mise au point, cadrage), via V4L2.
+**Webcams** — tous les réglages UVC (image, exposition, mise au point, cadrage), via V4L2, avec un **aperçu en
+direct** pour voir l'effet de chaque réglage (la webcam ne filme que tant que la page est ouverte ; GStreamer requis).
 
 ## Sécurité des profils embarqués
 

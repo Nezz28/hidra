@@ -194,7 +194,8 @@ class AutoEqDialog(Adw.Dialog):
         body.append(label("AutoEq corrige un casque précis d'après des mesures publiées par la communauté. "
                           "Choisis ton modèle : un profil fait pour un autre casque ne corrige pas le tien.",
                           "hx-dim", wrap=True))
-        self.search = Gtk.SearchEntry(placeholder_text="Modèle de casque (ex. G PRO X 2)", text=suggestion)
+        self.search = Gtk.SearchEntry(placeholder_text="Modèle de casque (ex. G PRO X 2)", text=suggestion,
+                                      search_delay=300)  # wait for a pause in typing before searching
         self.search.connect("search-changed", lambda _e: self._refresh())
         body.append(self.search)
         self.status = label("Chargement de la liste AutoEq…", "hx-dim")
@@ -217,23 +218,34 @@ class AutoEqDialog(Adw.Dialog):
     def _refresh(self):
         if self.entries is None:
             return
-        while (row := self.list.get_row_at_index(0)) is not None:
-            self.list.remove(row)
-        query = self.search.get_text()
+        self.list.remove_all()
+        query = self.search.get_text().strip()
         found = eq.autoeq_search(self.entries, query)
-        if not query.strip():
-            self.status.set_label(f"{len(self.entries)} profils disponibles : tape le nom de ton casque.")
-        elif not found:
-            self.status.set_label("Aucun profil pour cette recherche. Ton modèle n'a peut-être pas encore été mesuré.")
-        else:
+        close = False
+        if not query:
+            self.status.set_label(f"{len(self.entries)} profils disponibles : tape le nom de ton casque "
+                                  "(les espaces et les majuscules ne comptent pas).")
+        elif found:
             self.status.set_label(f"{len(found)} résultat{'s' if len(found) > 1 else ''}")
+        else:
+            found = eq.autoeq_close(self.entries, query)
+            close = bool(found)
+            if found:
+                self.status.set_label(
+                    f"Personne n'a encore publié de mesure de « {query} » dans AutoEq. Voici les modèles les "
+                    "plus proches : ce ne sont pas les mêmes casques, donc leur profil ne corrige pas le tien. "
+                    "À n'utiliser que comme point de départ, à l'oreille.")
+            else:
+                self.status.set_label(f"Rien de proche de « {query} » dans AutoEq. Essaie seulement le modèle, "
+                                      "par exemple « G PRO X 2 » ou « HD 600 ».")
+        self.status.set_wrap(True)
         for name, path, source in found:
             row = Gtk.ListBoxRow(activatable=True)
             row.entry = (name, path, source)
             box = Gtk.Box(spacing=12, margin_top=10, margin_bottom=10, margin_start=12, margin_end=12)
             texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
             texts.append(label(name, "hx-strong", wrap=True))
-            texts.append(label("mesuré par " + source, "hx-dim", wrap=True))
+            texts.append(label(("autre modèle · " if close else "") + "mesuré par " + source, "hx-dim", wrap=True))
             box.append(texts)
             box.append(Gtk.Image(icon_name="go-next-symbolic"))
             row.set_child(box)

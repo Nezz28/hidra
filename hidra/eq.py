@@ -8,6 +8,7 @@ matters, the volume knob takes care of the rest.
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import time
@@ -331,11 +332,64 @@ def autoeq_index() -> list[tuple[str, str, str]]:
     return out
 
 
+def _norm(s: str) -> str:
+    """Lowercase letters and digits only: "G PRO X 2" and "gprox2" compare equal."""
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
 def autoeq_search(entries, query: str, limit=60):
-    words = query.lower().split()
+    """Entries whose name contains every word of the query, spaces and punctuation ignored."""
+    words = [w for w in (_norm(w) for w in query.split()) if w]
     if not words:
         return []
-    return [e for e in entries if all(w in e[0].lower() for w in words)][:limit]
+    joined = "".join(words)
+    seen, out = set(), []
+    for e in entries:
+        n = _norm(e[0])
+        if (joined in n or all(w in n for w in words)) and (e[0], e[2]) not in seen:
+            seen.add((e[0], e[2]))
+            out.append(e)
+    def model(name):
+        parts = name.split(maxsplit=1)
+        return _norm(parts[1] if len(parts) > 1 else name)
+
+    out.sort(key=lambda e: (joined not in _norm(e[0]), not model(e[0]).startswith(joined), len(e[0])))
+    return out[:limit]
+
+
+def autoeq_close(entries, query: str, limit=8):
+    """Models that look like the query (typos, other sizes of the same family), best first.
+
+    The model is compared without its brand, and models of the brand named in the query (or, for a
+    "G…" model, Logitech) come first.
+    """
+    words = [w for w in (_norm(w) for w in query.split()) if w]
+    if not words:
+        return []
+    brands = {_norm(e[0].split()[0]) for e in entries}
+    brand = next((w for w in words if w in brands), None)
+    if brand is None:  # a misspelt brand ("sennheizer")
+        for w in words:
+            close = difflib.get_close_matches(w, brands, n=1, cutoff=0.8)
+            if close and len(w) >= 4:
+                words = [close[0] if x == w else x for x in words]
+                brand = close[0]
+                break
+    model_words = [w for w in words if w != brand]
+    if brand is None and model_words and re.fullmatch(r"g\d+.*|gpro.*", model_words[0]):
+        brand = "logitech"
+    q = "".join(model_words) or "".join(words)
+    best = {}
+    for e in entries:
+        parts = e[0].split(maxsplit=1)
+        model = _norm(parts[1] if len(parts) > 1 else parts[0])
+        score = difflib.SequenceMatcher(None, q, model[: len(q) + 4]).ratio()
+        if brand and _norm(parts[0]) == brand:
+            score += 0.25
+        if score >= 0.6 and score > best.get(e[0], (0, None))[0]:
+            best[e[0]] = (score, e)
+    ranked = sorted(best.values(), key=lambda x: -x[0])
+    return [e for _s, e in ranked[:limit]]
 
 
 def autoeq_profile(path: str) -> str:

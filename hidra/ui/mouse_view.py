@@ -13,6 +13,10 @@ from ..mouse import (
     MODE_HOST, MODE_ONBOARD, MOUSE_BUTTONS, RATE_MS_TO_HZ, Action, LedEffect, Mouse, describe, same_action,
 )
 from .art import visual
+from .. import __version__
+from ..report import device_report
+from .report_dialog import show_report
+from .rgb_card import RgbCard
 from .widgets import (
     DpiSlider, LedPreview, Segmented, button, card, label, run_bg, scale, scrolled, section,
     setting_row,
@@ -127,13 +131,36 @@ class MouseView(Gtk.Box):
         tabs = [("sens", "Sensibilité", "hidra-mouse-symbolic", self._build_sensitivity())]
         if mouse.onboard:
             tabs += [("buttons", "Boutons", "hidra-buttons-symbolic", self._build_buttons())]
-            if mouse.led_zones:
-                tabs += [("light", "Éclairage", "hidra-light-symbolic", self._build_lighting())]
+        if mouse.onboard and mouse.led_zones:
+            tabs += [("light", "Éclairage", "hidra-light-symbolic", self._build_lighting())]
+        elif not mouse.led_zones:
+            # newer mice (G502 X PLUS…) light up through RGB_EFFECTS instead of the onboard profiles
+            app = window.get_application()
+            ctrl = app.lighting.attach(key, mouse, "mouse")
+            if ctrl is not None:
+                tabs += [("light", "Éclairage", "hidra-light-symbolic", self._build_rgb(app, ctrl))]
+        if mouse.onboard:
             tabs += [("settings", "Réglages", "hidra-settings-symbolic", self._build_settings())]
         body.append(self._build_rail(tabs))
         body.append(self.stack)
         self.append(self._build_savebar())
         run_bg(self._load, self._loaded, lambda e: self.win.toast(f"Lecture de la souris impossible : {e}"))
+
+    # ================================================================ newer mice
+    def _build_rgb(self, app, ctrl):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        page.append(label("Cette souris gère son éclairage avec une fonction plus récente que les profils "
+                          "embarqués : prise en charge expérimentale.", "hx-dim", wrap=True))
+        page.append(RgbCard(app, ctrl, "la souris"))
+        return scrolled(page)
+
+    def _show_report(self):
+        m = self.m
+        extra = [f"Profils embarqués compris par Hidra : {'oui' if m.onboard else 'non'}",
+                 f"Zones d'éclairage (8070) : {m.led_zones or 'aucune'}"]
+        show_report(self.win, lambda: device_report(m.dev, "souris", m.name, m.product_id,
+                                                    getattr(m, "connection", "?"), __version__, extra),
+                    "la souris")
 
     # ================================================================ layout
     def _build_top(self):
@@ -148,6 +175,9 @@ class MouseView(Gtk.Box):
             warn = label("⚠ Solaar est lancé", "hx-status-chip", "hx-warn")
             warn.set_tooltip_text("Solaar peut réappliquer ses propres réglages à la souris (mode des profils, DPI…).")
             chips.append(warn)
+        report = button("Rapport", icon="edit-copy-symbolic", on_click=self._show_report)
+        report.set_tooltip_text("Ce que la souris sait faire, à envoyer pour aider à ajouter ce qui manque")
+        chips.append(report)
         self.mode_chip = label("…", "hx-status-chip")
         self.mode_chip.set_tooltip_text("Mode de fonctionnement — à changer dans l'onglet Réglages")
         chips.append(self.mode_chip)

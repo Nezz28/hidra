@@ -6,6 +6,7 @@ from gi.repository import Gtk
 
 from ..webcam import FLAG_INACTIVE, FLAG_READ_ONLY, T_BOOL, T_INT
 from .art import visual
+from .webcam_preview import WebcamPreview
 from .widgets import button, card, label, scale, scrolled, section, setting_row
 
 MENU_FR = {"Disabled": "Désactivé", "Manual Mode": "Manuel", "Aperture Priority Mode": "Automatique",
@@ -31,6 +32,7 @@ class WebcamView(Gtk.Box):
         self.cam = cam
         self.rows = {}
         self.widgets = {}
+        self.preview = WebcamPreview(cam.path)
         self.build()
 
     def build(self):
@@ -50,6 +52,9 @@ class WebcamView(Gtk.Box):
         reset.set_valign(Gtk.Align.CENTER)
         hero.append(reset)
         page.append(card(hero))
+        if self.preview.get_parent() is not None:
+            self.preview.get_parent().remove(self.preview)
+        page.append(card(self.preview))
         try:
             self.controls = self.cam.controls()
         except OSError as e:

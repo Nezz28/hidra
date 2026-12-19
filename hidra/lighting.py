@@ -1,4 +1,4 @@
-"""Keyboard lighting kept by Hidra (HID++ RGB_EFFECTS, 0x8071), with its idle dimming and sleep.
+"""Lighting kept by Hidra on keyboards and mice (HID++ RGB_EFFECTS, 0x8071), with its idle dimming and sleep.
 
 To show an effect of its own choosing, the host takes "software control" of the lighting. The
 keyboard then stops managing its lighting power by itself: it only tells the host when the user
@@ -6,7 +6,7 @@ stops typing (idle) and starts again (activity). The host must dim and switch of
 or the battery drains. This is what G HUB does while it runs, and what Solaar does (Hidra follows
 Solaar's sequence: lib/logitech_receiver/rgb_power.py).
 
-One LightingController per keyboard. All device I/O happens on its own worker thread, in order;
+One LightingController per device. All device I/O happens on its own worker thread, in order;
 the UI only posts jobs. Releasing control gives the keyboard back its own lighting.
 """
 
@@ -22,7 +22,7 @@ from pathlib import Path
 from gi.repository import GLib
 
 from .hidpp import HidppError
-from .keyboard import F_ONBOARD, Keyboard
+F_ONBOARD = 0x8100
 
 F_RGB = 0x8071
 F_PROFILE_MGMT = 0x8101
@@ -45,7 +45,8 @@ EFFECTS = {
 }
 # order shown in the UI; for the same label the first supported id wins
 ORDER = [0x00, 0x01, 0x0A, 0x15, 0x03, 0x16, 0x04, 0x0B]
-ZONE_NAMES = {1: "Touches", 2: "Logo", 3: "Côté gauche", 4: "Côté droit", 5: "Tout le clavier"}
+ZONE_NAMES = {"keyboard": {1: "Touches", 2: "Logo", 3: "Côté gauche", 4: "Côté droit", 5: "Tout le clavier"},
+              "mouse": {1: "Principale", 2: "Logo", 3: "Côté gauche", 4: "Côté droit", 5: "Toute la souris"}}
 
 DIM_PERCENT = 25  # brightness of a fixed colour while the keyboard is idle
 
@@ -86,12 +87,15 @@ class LightingConfig:
 
     @staticmethod
     def path(product_id: int) -> Path:
-        return CONFIG_DIR / f"keyboard-{product_id:04x}.json"
+        return CONFIG_DIR / f"lighting-{product_id:04x}.json"
 
     @classmethod
     def load(cls, product_id: int) -> LightingConfig:
+        path = cls.path(product_id)
+        if not path.exists():  # 0.4.0 named it after keyboards
+            path = CONFIG_DIR / f"keyboard-{product_id:04x}.json"
         try:
-            raw = json.loads(cls.path(product_id).read_text())
+            raw = json.loads(path.read_text())
             return cls(bool(raw.get("managed")),
                        {k: ZoneEffect(**v) for k, v in (raw.get("zones") or {}).items()})
         except (OSError, ValueError, TypeError):
@@ -108,10 +112,11 @@ class Zone:
     index: int
     location: int
     effects: dict[int, int]  # effect id -> effect index on the device
+    kind: str = "keyboard"
 
     @property
     def name(self) -> str:
-        return ZONE_NAMES.get(self.location, f"Zone {self.index + 1}")
+        return ZONE_NAMES.get(self.kind, {}).get(self.location, f"Zone {self.index + 1}")
 
     def choices(self) -> list[int]:
         """Effect ids to offer, one per label, in display order."""
@@ -123,29 +128,31 @@ class Zone:
         return out
 
 
-def read_zones(kb: Keyboard) -> list[Zone]:
-    """What the keyboard's lighting can do (reads only)."""
-    r = kb.dev.request(F_RGB, 0, b"\xff\xff\x00")
+def read_zones(dev, kind: str = "keyboard") -> list[Zone]:
+    """What the device's lighting can do (reads only)."""
+    r = dev.request(F_RGB, 0, b"\xff\xff\x00")
     zones = []
     for z in range(min(r[2], 8)):
-        info = kb.dev.request(F_RGB, 0, bytes([z, 0xFF, 0]))
+        info = dev.request(F_RGB, 0, bytes([z, 0xFF, 0]))
         location, count = int.from_bytes(info[2:4], "big"), info[4]  # [zone, ?, location u16, count]
         effects = {}
         for e in range(min(count, 32)):
-            ei = kb.dev.request(F_RGB, 0, bytes([z, e, 0]))
+            ei = dev.request(F_RGB, 0, bytes([z, e, 0]))
             effects.setdefault(int.from_bytes(ei[2:4], "big"), e)
-        zones.append(Zone(z, location, effects))
+        zones.append(Zone(z, location, effects, kind))
     return zones
 
 
 class LightingController:
     ACTIVE, IDLE, SLEEPING = 0, 1, 2
 
-    def __init__(self, kb: Keyboard, on_change=None):
-        self.kb = kb
-        self.dev = kb.dev
+    def __init__(self, device, kind: str = "keyboard", on_change=None):
+        """device: a Keyboard or a Mouse (anything with .dev and .product_id)."""
+        self.kb = device
+        self.kind = kind
+        self.dev = device.dev
         self.on_change = on_change  # called on the GLib main loop: on_change(controller)
-        self.config = LightingConfig.load(kb.product_id)
+        self.config = LightingConfig.load(device.product_id)
         self.zones: list[Zone] = []
         self.state = self.ACTIVE
         self.claimed = False
@@ -159,7 +166,7 @@ class LightingController:
     # ---------------------------------------------------------------- public (any thread)
     @property
     def supported(self) -> bool:
-        return self.kb.has(F_RGB)
+        return self.dev.has(F_RGB)
 
     def start(self):
         """Read the zones, and take control if the saved configuration says so."""
@@ -232,7 +239,7 @@ class LightingController:
         if not self.supported:
             return
         if not self.zones:
-            self.zones = read_zones(self.kb)
+            self.zones = read_zones(self.dev, self.kind)
         # learn the feature indexes events arrive on, then listen
         self.dev.feature_index(F_RGB)
         self.dev.feature_index(F_WIRELESS_STATUS)
@@ -242,10 +249,10 @@ class LightingController:
 
     def _do_claim(self):
         if not self.zones:
-            self.zones = read_zones(self.kb)
-        if self.kb.has(F_PROFILE_MGMT):
+            self.zones = read_zones(self.dev, self.kind)
+        if self.dev.has(F_PROFILE_MGMT):
             self.dev.request(F_PROFILE_MGMT, 6, b"\x05")
-        elif self.kb.has(F_ONBOARD):
+        elif self.dev.has(F_ONBOARD):
             self.dev.request(F_ONBOARD, 1, b"\x02")
         self.dev.request(F_RGB, 5, SW_ACTIVE)
         self.claimed = True
@@ -267,9 +274,9 @@ class LightingController:
         self.claimed = False
         self.state = self.ACTIVE
         self.dev.request(F_RGB, 5, SW_RELEASE)
-        if self.kb.has(F_PROFILE_MGMT):
+        if self.dev.has(F_PROFILE_MGMT):
             self.dev.request(F_PROFILE_MGMT, 6, b"\x03")
-        elif self.kb.has(F_ONBOARD):
+        elif self.dev.has(F_ONBOARD):
             self.dev.request(F_ONBOARD, 1, b"\x01")
 
     def _do_paint(self, dim: int = 100):
@@ -337,15 +344,18 @@ class LightingService:
         self.controllers: dict[str, LightingController] = {}
         self.listeners = []
 
-    def attach(self, key: str, kb: Keyboard) -> LightingController | None:
-        if not kb.has(F_RGB):
+    def attach(self, key: str, device, kind: str = "keyboard") -> LightingController | None:
+        try:
+            if not device.dev.has(F_RGB):
+                return None
+        except (HidppError, OSError):
             return None
         c = self.controllers.get(key)
         if c is not None and c.dev._fd is not None:
             return c
         if c is not None:
             c.shutdown()
-        c = LightingController(kb, self._changed)
+        c = LightingController(device, kind, self._changed)
         self.controllers[key] = c
         c.start()
         return c
