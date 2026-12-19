@@ -133,9 +133,30 @@ def discover() -> list[Device]:
     return devices
 
 
+def window_size() -> tuple[int, int]:
+    """A first window size that suits the screen: 1080p, 1440p, a small laptop…
+
+    Monitor sizes are in logical pixels, so a scaled 4K screen counts as its scaled size.
+    """
+    sizes = []
+    display = Gdk.Display.get_default()
+    if display is not None:
+        monitors = display.get_monitors()
+        for i in range(monitors.get_n_items()):
+            g = monitors.get_item(i).get_geometry()
+            sizes.append((g.width, g.height))
+    if not sizes:
+        return 1240, 860
+    sw, sh = min(sizes, key=lambda s: s[0] * s[1])  # it must fit on the smallest screen
+    width = max(820, min(int(sw * 0.72), 1680))
+    height = max(560, min(int(sh * 0.86), 1180))
+    return min(width, sw), min(height, sh - 40)
+
+
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Hidra", default_width=1240, default_height=860)
+        w, h = window_size()
+        super().__init__(application=app, title="Hidra", default_width=w, default_height=h)
         self.add_css_class("hidra")
         self.devices: list[Device] = []
         self.views = {}

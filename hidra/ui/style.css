@@ -261,6 +261,16 @@ button.hx-swatch {
   box-shadow: none;
 }
 button.hx-swatch:hover { border-color: white; }
+button.hx-colorbtn {
+  padding: 4px 14px 4px 5px;
+  border-radius: 999px;
+  border: 1px solid alpha(white, 0.14);
+  background: alpha(white, 0.06);
+  font-weight: 700;
+}
+button.hx-colorbtn:hover { border-color: alpha(@hx_accent, 0.8); background: alpha(@hx_accent, 0.12); }
+.hx-colorplane { min-height: 300px; }
+entry.hx-mono { font-family: monospace; font-weight: 700; }
 button.hx-swatch.hx-current { border-color: white; box-shadow: 0 0 0 3px alpha(@hx_accent, 0.6); }
 
 /* bottom save bar */

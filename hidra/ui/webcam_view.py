@@ -7,7 +7,7 @@ from gi.repository import Gtk
 from ..webcam import FLAG_INACTIVE, FLAG_READ_ONLY, T_BOOL, T_INT
 from .art import visual
 from .webcam_preview import WebcamPreview
-from .widgets import button, card, label, scale, scrolled, section, setting_row
+from .widgets import button, card, columns, label, scale, scrolled, section, setting_row
 
 MENU_FR = {"Disabled": "Désactivé", "Manual Mode": "Manuel", "Aperture Priority Mode": "Automatique",
            "Auto Mode": "Automatique", "Shutter Priority Mode": "Priorité vitesse", "Off": "Éteint",
@@ -87,7 +87,6 @@ class WebcamView(Gtk.Box):
             if g not in groups:
                 groups[g] = card(section(g), spacing=4)
             groups[g].append(row)
-        cols = Gtk.Box(spacing=18, homogeneous=True)
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         if "Image" in groups:
@@ -95,9 +94,7 @@ class WebcamView(Gtk.Box):
         for g in ("Exposition", "Cadrage et mise au point"):
             if g in groups:
                 right.append(groups[g])
-        cols.append(left)
-        cols.append(right)
-        page.append(cols)
+        page.append(columns(left, right, min_column=420))
         self.append(scrolled(page))
         self._update_sensitivity()
 

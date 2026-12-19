@@ -11,7 +11,8 @@ from ..lighting import LightingController
 from .report_dialog import show_report
 from .rgb_card import RgbCard
 from .art import visual
-from .widgets import BatteryRing, Segmented, button, card, label, run_bg, scale, scrolled, section, setting_row
+from .widgets import (BatteryRing, Segmented, button, card, columns, label, run_bg, scale, scrolled, section,
+                      setting_row)
 
 
 class KeyboardView(Gtk.Box):
@@ -138,14 +139,11 @@ class KeyboardView(Gtk.Box):
                              label("Hidra ne sait encore régler aucune fonction de ce clavier. Le rapport du "
                                    "clavier permettra de les ajouter.", "hx-dim", wrap=True)))
         else:
-            cols = Gtk.Box(spacing=18, homogeneous=True)
             left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
             right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
             for i, c in enumerate(cards):
                 (left if i % 2 == 0 else right).append(c)
-            cols.append(left)
-            cols.append(right)
-            page.append(cols)
+            page.append(columns(left, right))
         self._set(scrolled(page))
 
     # ------------------------------------------------------------ writes

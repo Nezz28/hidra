@@ -11,7 +11,8 @@ from .. import eq, headset
 from . import eq_import
 from .eq_import import EqCurve
 from .art import visual
-from .widgets import BatteryRing, Segmented, button, card, label, run_bg, scale, scrolled, section, setting_row
+from .widgets import (BatteryRing, Segmented, button, card, columns, label, run_bg, scale, scrolled, section,
+                      setting_row)
 
 CONFIG_DIR = Path(GLib.get_user_config_dir()) / "hidra"
 STATE = CONFIG_DIR / "headset.json"
@@ -135,12 +136,9 @@ class HeadsetView(Gtk.Box):
             target.append(setting_row(title, sub, w))
             self.ctl_widgets[cap] = w
 
-        row = Gtk.Box(spacing=18, homogeneous=True)
-        for c in (audio, other):
-            if c.get_first_child() is not c.get_last_child():  # has more than the section title
-                row.append(c)
-        if row.get_first_child() is not None:
-            page.append(row)
+        filled = [c for c in (audio, other) if c.get_first_child() is not c.get_last_child()]  # more than a title
+        if filled:
+            page.append(columns(*filled))
         if "battery" in caps:
             page.append(self._battery_card(caps, saved))
         if "equalizer preset" in caps or "equalizer" in caps:

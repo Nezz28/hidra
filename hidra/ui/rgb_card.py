@@ -5,6 +5,7 @@ from __future__ import annotations
 from gi.repository import Gdk, Gtk
 
 from ..lighting import EFFECTS, LightingController, ZoneEffect
+from .color_picker import ColorButton
 from .widgets import Segmented, card, label, scale, section, setting_row
 
 SWATCHES = ["1fb6ff", "2b5cff", "8a2bff", "ff2bd6", "ff2b2b", "ff8a1f", "ffd21f", "2bff6b", "ffffff"]
@@ -90,13 +91,14 @@ class RgbCard(Gtk.Box):
         wrap.append(seg)
 
         colors = Gtk.Box(spacing=8)
-        custom = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False))
+        custom = ColorButton()
         rgba = Gdk.RGBA()
         rgba.parse("#" + eff.color)
         custom.set_rgba(rgba)
         for hexc in SWATCHES:
             b = Gtk.Button()
             b.add_css_class("hx-swatch")
+            b.set_valign(Gtk.Align.CENTER)
             prov = Gtk.CssProvider()
             prov.load_from_string(f"button {{ background: #{hexc}; }}")
             b.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 200)

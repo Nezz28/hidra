@@ -257,6 +257,8 @@ class LightingController:
             self.dev.request(F_PROFILE_MGMT, 6, b"\x05")
         elif self.dev.has(F_ONBOARD):
             self.dev.request(F_ONBOARD, 1, b"\x02")
+        # the LEDs may still be powered down by an earlier sleep (ours, before a reconnection or a restart)
+        self._power_on(strict=False)
         self.dev.request(F_RGB, 5, SW_ACTIVE)
         self.claimed = True
         self.state = self.ACTIVE
@@ -275,6 +277,8 @@ class LightingController:
         if not self.claimed:
             return
         self.claimed = False
+        if self.state == self.SLEEPING:
+            self._power_on(strict=False)  # hand the lighting back switched on, never left powered down
         self.state = self.ACTIVE
         self.dev.request(F_RGB, 5, SW_RELEASE)
         if self.dev.has(F_PROFILE_MGMT):
@@ -328,16 +332,22 @@ class LightingController:
         self._sleep_at = None
         self.state = self.ACTIVE
         if was_sleeping:
-            for attempt in range(3):  # the first command after waking up may be lost
-                try:
-                    self.dev.request(F_RGB, 8, b"\x01\x01\x00")
-                    break
-                except HidppError:
-                    if attempt == 2:
-                        raise
-                    time.sleep(0.1)
+            self._power_on()
         self.dev.request(F_RGB, 5, SW_ACTIVE)
         self._do_paint()
+
+    def _power_on(self, strict=True):
+        """Switch the LEDs back on after F_RGB fn8 sleep; the first command after waking up may be lost."""
+        for attempt in range(3):
+            try:
+                self.dev.request(F_RGB, 8, b"\x01\x01\x00")
+                return
+            except HidppError:
+                if attempt == 2:
+                    if strict:
+                        raise
+                    return
+                time.sleep(0.1)
 
 
 class LightingService:

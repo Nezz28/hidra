@@ -17,9 +17,10 @@ from .. import __version__
 from ..report import device_report
 from .report_dialog import show_report
 from .rgb_card import RgbCard
+from .color_picker import ColorButton
 from .widgets import (
-    DpiSlider, LedPreview, Segmented, button, card, label, run_bg, scale, scrolled, section,
-    setting_row,
+    DpiSlider, LedPreview, Segmented, button, card, columns, label, run_bg, scale, scrolled, section,
+    setting_row, wrap_row,
 )
 
 SWATCHES = ["1fb6ff", "2b5cff", "8a2bff", "ff2bd6", "ff2b2b", "ff8a1f", "ffd21f", "2bff6b", "ffffff"]
@@ -168,7 +169,7 @@ class MouseView(Gtk.Box):
         top.append(visual("mouse", 96, 72))
         names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True, valign=Gtk.Align.CENTER)
         names.append(label("SOURIS", "hx-kind"))
-        names.append(label(self.m.name, "hx-title"))
+        names.append(label(self.m.name, "hx-title", ellipsize=Pango.EllipsizeMode.END))
         top.append(names)
         chips = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         if solaar_running():
@@ -188,9 +189,10 @@ class MouseView(Gtk.Box):
         bar = Gtk.Box(spacing=10, margin_start=32, margin_end=32, margin_bottom=16)
         bar.add_css_class("hx-profilebar")
         bar.append(label("PROFILS", "hx-section", valign=Gtk.Align.CENTER, margin_end=8))
-        self.pills_box = Gtk.Box(spacing=8, hexpand=True)
+        self.pills_box = wrap_row(spacing=8)
+        self.pills_box.set_hexpand(True)
         bar.append(self.pills_box)
-        self.pills_hint = label("", "hx-dim", valign=Gtk.Align.CENTER)
+        self.pills_hint = label("", "hx-dim", valign=Gtk.Align.CENTER, wrap=True, xalign=1, max_width_chars=30)
         bar.append(self.pills_hint)
         self.pills = []
         return bar
@@ -288,8 +290,8 @@ class MouseView(Gtk.Box):
         self.slider.connect("level-changed", self._on_slider_change)
         self.slider.connect("level-released", self._on_slider_release)
 
-        self.chips_box = Gtk.Box(spacing=10)
-        tools = Gtk.Box(spacing=10)
+        self.chips_box = wrap_row()
+        tools = wrap_row()
         tools.append(label("Niveau sélectionné", "hx-dim", valign=Gtk.Align.CENTER, margin_end=4))
         self.value_spin = Gtk.SpinButton.new_with_range(m.dpi_min, m.dpi_max, m.dpi_step)
         self.value_spin.set_size_request(130, -1)
@@ -300,11 +302,10 @@ class MouseView(Gtk.Box):
         self.btn_remove = button("Supprimer", icon="user-trash-symbolic", on_click=self._remove_level)
         tools.append(self.btn_default)
         tools.append(self.btn_shift)
-        tools.append(Gtk.Box(hexpand=True))
         tools.append(self.btn_remove)
         self.btn_default.set_tooltip_text("La souris démarre sur ce niveau")
         self.btn_shift.set_tooltip_text("Niveau utilisé tant que le bouton sniper est maintenu")
-        legend = label("", "hx-dim")
+        legend = label("", "hx-dim", wrap=True)
         legend.set_markup('<span color="#1fb6ff">●</span> niveau normal     '
                           '<span color="#ff8a1f">●</span> niveau sniper (maintenir le bouton)     '
                           '<span color="#1fb6ff">•</span> sous un palier : niveau au démarrage')
@@ -326,9 +327,10 @@ class MouseView(Gtk.Box):
         """Buttons on the left, what the selected one does on the right."""
         self.btn_sel = 0
         self.btn_rows = []
-        page = Gtk.Box(spacing=18, margin_top=2)
+        page = columns(spacing=18, min_column=300, first_natural=True)
+        page.set_margin_top(2)
 
-        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, width_request=340)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, width_request=300)
         left.append(section("Boutons de la souris"))
         left.append(label("Choisis un bouton, puis ce qu'il doit faire.", "hx-dim", wrap=True))
         self.btn_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
@@ -377,9 +379,9 @@ class MouseView(Gtk.Box):
         kb = Gtk.Box(spacing=12)
         kb.append(Gtk.Image(icon_name="input-keyboard-symbolic", pixel_size=20))
         kt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        self.key_tile_title = label("Touche ou raccourci clavier…", "hx-strong")
+        self.key_tile_title = label("Touche ou raccourci clavier…", "hx-strong", wrap=True)
         kt.append(self.key_tile_title)
-        kt.append(label("Appuie sur la touche voulue, par exemple Ctrl + C ou F5", "hx-dim"))
+        kt.append(label("Appuie sur la touche voulue, par exemple Ctrl + C ou F5", "hx-dim", wrap=True))
         kb.append(kt)
         key_tile.set_child(kb)
         key_tile.connect("clicked", lambda _b: self._capture_key(self.btn_sel))
@@ -453,6 +455,7 @@ class MouseView(Gtk.Box):
             for hexc in SWATCHES:
                 b = Gtk.Button()
                 b.add_css_class("hx-swatch")
+                b.set_valign(Gtk.Align.CENTER)
                 prov = Gtk.CssProvider()
                 prov.load_from_string(f"button {{ background: #{hexc}; }}")
                 b.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_USER + 200)
@@ -460,7 +463,7 @@ class MouseView(Gtk.Box):
                 b.hexc = hexc
                 colors.append(b)
                 swatches.append(b)
-            custom = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False))
+            custom = ColorButton()
             custom.connect("notify::rgba", lambda *_a, z=z: self._on_led(z))
             colors.append(custom)
             color_row = setting_row("Couleur", None, colors)
@@ -473,7 +476,8 @@ class MouseView(Gtk.Box):
             bright_row = setting_row("Luminosité", None, bright)
             for w in (color_row, speed_row, bright_row):
                 controls.append(w)
-            c = card(preview, controls, orientation=Gtk.Orientation.HORIZONTAL, spacing=28)
+            preview.set_halign(Gtk.Align.CENTER)
+            c = card(columns(preview, controls, spacing=28, min_column=420, first_natural=True))
             page.append(c)
             self.led_ui.append(dict(preview=preview, seg=seg, swatches=swatches, custom=custom, speed=speed,
                                     bright=bright, color_row=color_row, speed_row=speed_row, bright_row=bright_row))
@@ -491,7 +495,7 @@ class MouseView(Gtk.Box):
                                      "(à enregistrer ensuite)",
                                      button("Restaurer", icon="edit-undo-symbolic", on_click=self._factory_reset)),
                          spacing=4))
-        choices = Gtk.Box(spacing=14, homogeneous=True)
+        choices = columns(spacing=14, min_column=280)
         self.choice_onboard = self._choice("hidra-memory-symbolic", "Mémoire embarquée (recommandé)",
                                            "Les profils sont stockés dans la souris : ils marchent sur n'importe "
                                            "quel PC, même sans Hidra.", MODE_ONBOARD)
@@ -527,7 +531,7 @@ class MouseView(Gtk.Box):
         box = Gtk.Box(spacing=14)
         box.append(Gtk.Image(icon_name=icon, pixel_size=32, valign=Gtk.Align.START))
         t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        t.append(label(title, "hx-h2"))
+        t.append(label(title, "hx-h2", wrap=True))
         t.append(label(desc, "hx-dim", wrap=True))
         box.append(t)
         b.set_child(box)

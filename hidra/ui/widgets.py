@@ -11,7 +11,11 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import GLib, GObject, Gtk, Pango, PangoCairo  # noqa: E402
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, GObject, Graphene, Gsk, Gtk, Pango, PangoCairo  # noqa: E402
+
+# widest a page's content gets on big screens (1440p and up), so rows stay readable
+CONTENT_MAX = 1480
 
 ACCENT = (0x1F / 255, 0xB6 / 255, 1.0)
 ACCENT2 = (0x6B / 255, 0x5C / 255, 1.0)
@@ -100,11 +104,103 @@ def scale(lo, hi, step, value, width=320, digits=0, fmt=None) -> Gtk.Scale:
 
 
 def scrolled(child) -> Gtk.ScrolledWindow:
-    clamp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=8, margin_bottom=32,
-                    margin_start=32, margin_end=32)
-    clamp.append(child)
+    clamp = Adw.Clamp(child=child, maximum_size=CONTENT_MAX, tightening_threshold=CONTENT_MAX,
+                      margin_top=8, margin_bottom=32, margin_start=32, margin_end=32)
     return Gtk.ScrolledWindow(child=clamp, vexpand=True, hexpand=True,
                               hscrollbar_policy=Gtk.PolicyType.NEVER)
+
+
+class ColumnsLayout(Gtk.LayoutManager):
+    """Children side by side when there is room, one under the other otherwise.
+
+    Side by side needs every column to get at least max(its minimum width, min_column). With
+    first_natural, the first child keeps its natural width (a preview, a list) and the others share the rest.
+    """
+
+    def __init__(self, spacing=18, min_column=360, first_natural=False):
+        super().__init__()
+        self.spacing, self.min_column, self.first_natural = spacing, min_column, first_natural
+
+    @staticmethod
+    def _kids(widget):
+        out, c = [], widget.get_first_child()
+        while c:
+            if c.should_layout():
+                out.append(c)
+            c = c.get_next_sibling()
+        return out
+
+    def _widths(self, kids, width):
+        """Column widths if they fit side by side in width, else None."""
+        if len(kids) < 2:
+            return None
+        mins = [k.measure(Gtk.Orientation.HORIZONTAL, -1)[0] for k in kids]
+        gaps = self.spacing * (len(kids) - 1)
+        if self.first_natural:
+            first = max(mins[0], min(kids[0].measure(Gtk.Orientation.HORIZONTAL, -1)[1], width // 3))
+            rest = kids[1:]
+            need = first + gaps + sum(max(m, self.min_column) for m in mins[1:])
+            if width < need:
+                return None
+            each = (width - first - gaps) // len(rest)
+            return [first] + [each] * len(rest)
+        need = gaps + sum(max(m, self.min_column) for m in mins)
+        if width < need:
+            return None
+        each = (width - gaps) // len(kids)
+        return [each] * len(kids)
+
+    def do_get_request_mode(self, _widget):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, widget, orientation, for_size):
+        kids = self._kids(widget)
+        if not kids:
+            return 0, 0, -1, -1
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            sizes = [k.measure(orientation, -1) for k in kids]
+            gaps = self.spacing * (len(kids) - 1)
+            return max(s[0] for s in sizes), sum(max(s[1], self.min_column) for s in sizes) + gaps, -1, -1
+        widths = self._widths(kids, for_size) if for_size >= 0 else None
+        if widths:
+            sizes = [k.measure(orientation, w) for k, w in zip(kids, widths)]
+            return max(s[0] for s in sizes), max(s[1] for s in sizes), -1, -1
+        sizes = [k.measure(orientation, for_size) for k in kids]
+        gaps = self.spacing * (len(kids) - 1)
+        return sum(s[0] for s in sizes) + gaps, sum(s[1] for s in sizes) + gaps, -1, -1
+
+    def do_allocate(self, widget, width, height, _baseline):
+        kids = self._kids(widget)
+        widths = self._widths(kids, width)
+        x = y = 0
+        for i, k in enumerate(kids):
+            if widths:
+                w, h = widths[i], height
+            else:
+                w = width
+                h = k.measure(Gtk.Orientation.VERTICAL, width)[0]
+            k.allocate(w, h, -1, Gsk.Transform().translate(Graphene.Point().init(x, y)))
+            if widths:
+                x += w + self.spacing
+            else:
+                y += h + self.spacing
+
+
+def columns(*children, spacing=18, min_column=360, first_natural=False) -> Gtk.Box:
+    """A row of cards that stacks them when the window is too narrow."""
+    box = Gtk.Box()
+    box.set_layout_manager(ColumnsLayout(spacing, min_column, first_natural))
+    for c in children:
+        box.append(c)
+    return box
+
+
+def wrap_row(*children, spacing=10) -> Adw.WrapBox:
+    """Buttons or chips that go on to the next line when they run out of room."""
+    box = Adw.WrapBox(child_spacing=spacing, line_spacing=spacing)
+    for c in children:
+        box.append(c)
+    return box
 
 
 def text_layout(cr, text, font, color, alpha=1.0):

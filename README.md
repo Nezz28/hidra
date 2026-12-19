@@ -40,6 +40,11 @@ GPL-3.0-or-later (voir `LICENSE`). La liste des noms de fonctions HID++ vient du
 
 ## Ce qui est géré
 
+L'interface s'adapte à l'écran : la fenêtre s'ouvre à une taille qui convient (portable 1366×768, 1080p, 1440p…),
+les cartes passent sur une seule colonne quand la fenêtre est étroite (même en demi-écran), et le contenu garde une
+largeur lisible sur les grands écrans. Les couleurs d'éclairage se choisissent dans une grande palette (zone de
+couleur, teinte, code couleur et valeurs R, G, B), avec aperçu en direct sur l'appareil.
+
 **Souris gaming (HID++ 2.0)** — barre de profils toujours visible, et quatre onglets :
 
 - *Sensibilité* : slider DPI à paliers (glisser, cliquer pour essayer en direct), jusqu'à 5 niveaux,
