@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
-from ..lighting import EFFECTS, LightingController, ZoneEffect
+from ..lighting import EFFECTS, HOST_RIPPLE, LightingController, ZoneEffect
 from .color_picker import ColorButton
 from .widgets import Segmented, card, label, scale, section, setting_row
 
@@ -118,10 +118,26 @@ class RgbCard(Gtk.Box):
         dseg = Segmented([t for _, t in dirs])
         dseg.set_selected(next((i for i, (v, _t) in enumerate(dirs) if v == eff.direction), 0))
         dir_row = setting_row("Sens de la vague", None, dseg)
-        for w in (color_row, speed_row, dir_row):
+        ripple_note = label("", "hx-dim", wrap=True)
+        for w in (color_row, speed_row, dir_row, ripple_note):
             wrap.append(w)
 
+        def ripple_text():
+            seen = c.keypresses
+            ripple_note.set_label(
+                f"{zone.name} n'a pas d'ondulation à lui : Hidra l'imite, comme G HUB. Il s'allume de cette "
+                "couleur à chaque touche, puis s'éteint. Ça ne marche que tant que Hidra tourne, et Hidra "
+                "ne regarde jamais quelles touches tu tapes. "
+                + (f"Frappes vues par Hidra : {seen}." if seen else
+                   "Hidra n'a encore vu aucune frappe : tape quelque chose pour vérifier."))
+            return ripple_note.get_mapped()  # keeps counting once a second while on screen
+
+        ripple_note.connect("map", lambda _w: GLib.timeout_add_seconds(1, ripple_text))
+
         def visibility(eid):
+            ripple_note.set_visible(eid == HOST_RIPPLE)
+            if eid == HOST_RIPPLE:
+                ripple_text()
             layout = EFFECTS.get(eid, ("", {}))[1]
             color_row.set_visible("color" in layout)
             speed_row.set_visible("period" in layout)

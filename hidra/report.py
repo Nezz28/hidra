@@ -119,6 +119,9 @@ def device_report(dev: HidppDevice, kind: str, name: str, product_id: int, conne
             lines.append(f"  {title} : {e}")
     if 0x8071 in declared:
         lines += [""] + _rgb_summary(dev)
+    ids = sorted(getattr(dev, "input_report_ids", ()))
+    lines += ["", "Types de messages de frappe reçus (numéros seulement, jamais les touches) : "
+              + (" ".join(f"{i:02x}" for i in ids) if ids else "aucun pour l'instant")]
     if extra:
         lines.append("")
         lines += extra

@@ -49,6 +49,11 @@ class HidppDevice:
         # notifications (events the device sends on its own): callback(feature_id, function, data)
         self.on_event = None
         self._listening = False
+        # key presses, for lighting that reacts to typing: on_keypress() with no argument.
+        # Only the number of keys held is kept, never which keys.
+        self.on_keypress = None
+        self._keys_down = 0
+        self.input_report_ids: set[int] = set()  # kinds of non-HID++ reports seen, for the device report
 
     # -- low level -------------------------------------------------------
     def open(self):
@@ -60,8 +65,25 @@ class HidppDevice:
             os.close(self._fd)
             self._fd = None
 
+    def _input(self, d: bytes):
+        """A non-HID++ report: the keyboard's own key report. Notice a key going down, nothing else."""
+        self.input_report_ids.add(d[0])
+        if d[0] != 0x01 or len(d) < 8:  # standard keyboard report: id, modifiers, 0, six key slots
+            return
+        held = bin(d[1]).count("1") + sum(1 for b in d[3:9] if b)
+        pressed = held > self._keys_down
+        self._keys_down = held
+        if pressed and self.on_keypress is not None:
+            try:
+                self.on_keypress()
+            except Exception:  # noqa: BLE001
+                pass
+
     def _dispatch(self, d: bytes):
         """Hand an unsolicited report (software id 0) to on_event, if anyone listens."""
+        if d and d[0] not in (REPORT_SHORT, REPORT_LONG):
+            self._input(d)
+            return
         cb = self.on_event
         if cb is None or len(d) < 7 or d[0] not in (REPORT_SHORT, REPORT_LONG) or d[3] & 0x0F:
             return
@@ -133,7 +155,10 @@ class HidppDevice:
                     d = os.read(self._fd, 64)
                 except BlockingIOError:
                     continue
-                if len(d) < 7 or d[0] not in (REPORT_SHORT, REPORT_LONG):
+                if d and d[0] not in (REPORT_SHORT, REPORT_LONG):
+                    self._input(d)
+                    continue
+                if len(d) < 7:
                     continue
                 # A device behind a wireless receiver that the kernel exposes as its own node
                 # (hid-logitech-dj) answers with its real slot number (1-6), not 0xFF.

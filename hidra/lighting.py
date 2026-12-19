@@ -45,9 +45,15 @@ EFFECTS = {
     # newer keyboards (G915 X): ripple with saturation; layout from Solaar's captures
     0x17: ("Ondulation", {"color": 0, "saturation": 3, "period": 6}),
 }
+# Hidra's own ripple, for zones whose firmware has none (the G915 X logo), like G HUB: the zone
+# lights up on each key press and fades out. Not a device effect id; drawn with fixed colours.
+HOST_RIPPLE = 0x100
+EFFECTS[HOST_RIPPLE] = ("Ondulation", {"color": 0})
+RIPPLE_STEP = 0.08  # seconds between two fade steps
+RIPPLE_FADE = 0.16  # brightness lost per step: about half a second from full to off
 RIPPLES = (0x0B, 0x17)  # their period is a speed step (2-200), not milliseconds
 # order shown in the UI; for the same label the first supported id wins
-ORDER = [0x00, 0x01, 0x0A, 0x15, 0x03, 0x16, 0x04, 0x0B, 0x17]
+ORDER = [0x00, 0x01, 0x0A, 0x15, 0x03, 0x16, 0x04, 0x0B, 0x17, HOST_RIPPLE]
 ZONE_NAMES = {"keyboard": {1: "Touches", 2: "Logo", 3: "Côté gauche", 4: "Côté droit", 5: "Tout le clavier"},
               "mouse": {1: "Principale", 2: "Logo", 3: "Côté gauche", 4: "Côté droit", 5: "Toute la souris"}}
 
@@ -125,6 +131,12 @@ class Zone:
         """Effect ids to offer, one per label, in display order."""
         out, labels = [], set()
         for eid in ORDER:
+            if eid == HOST_RIPPLE:
+                # keyboard zones other than the keys, whose firmware has no ripple but can show a colour
+                if self.kind == "keyboard" and self.location != 1 and 0x01 in self.effects \
+                        and EFFECTS[eid][0] not in labels:
+                    out.append(eid)
+                continue
             if eid in self.effects and EFFECTS[eid][0] not in labels:
                 out.append(eid)
                 labels.add(EFFECTS[eid][0])
@@ -161,6 +173,9 @@ class LightingController:
         self.claimed = False
         self.error = ""
         self.idle_s, self.sleep_s = 60, 300
+        self._ripple_at = None
+        self._ripple_level: dict[int, float] = {}
+        self.keypresses = 0  # key presses seen since start (shown in the card, to check it works)
         self._sleep_at = None
         self._jobs: queue.Queue = queue.Queue()
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -211,11 +226,12 @@ class LightingController:
 
     def _run(self):
         while True:
-            timeout = None if self._sleep_at is None else max(0.0, self._sleep_at - time.monotonic())
+            due = [t for t in (self._sleep_at, self._ripple_at) if t is not None]
+            timeout = None if not due else max(0.0, min(due) - time.monotonic())
             try:
                 job = self._jobs.get(timeout=timeout)
             except queue.Empty:
-                job = ("sleep",)
+                job = ("timer",)
             if job[0] == "paint":  # a slider being dragged: only the latest colours matter
                 with self._jobs.mutex:
                     while self._jobs.queue and self._jobs.queue[0][0] == "paint":
@@ -224,16 +240,73 @@ class LightingController:
                 if job[0] == "stop":
                     self.dev.stop_listening()
                     return
-                getattr(self, f"_do_{job[0]}")(*job[1:])
+                quiet = getattr(self, f"_do_{job[0]}")(*job[1:]) == "quiet"
                 self.error = ""
             except (HidppError, OSError) as e:
                 self.error = str(e)
+                quiet = False
             except Exception as e:  # noqa: BLE001 - the worker must survive anything
                 self.error = f"erreur interne : {e}"
+                quiet = False
+                quiet = False
             finally:
                 if job[0] == "release" and len(job) > 1:
                     job[1].set()
-            self._notify()
+            if not quiet:  # typing must not refresh the window at every key
+                self._notify()
+
+    def _do_timer(self):
+        now = time.monotonic()
+        if self._ripple_at is not None and now >= self._ripple_at:
+            self._do_ripple_step()
+        if self._sleep_at is not None and now >= self._sleep_at:
+            self._do_sleep()
+            return None
+        return "quiet"
+
+    # ---------------------------------------------------------------- Hidra's ripple
+    def _ripple_zones(self):
+        return [z for z in self.zones if self.zone_effect(z).effect == HOST_RIPPLE and 0x01 in z.effects]
+
+    def _keypress(self):
+        """From the listener thread: a key went down."""
+        self.keypresses += 1
+        if self.claimed and self.state == self.ACTIVE and self._has_ripple:
+            self._jobs.put(("keypress",))
+
+    def _do_keypress(self):
+        if not self.claimed or self.state != self.ACTIVE:
+            return "quiet"
+        zones = self._ripple_zones()
+        for z in zones:
+            self._ripple_level[z.index] = 1.0
+        if zones and self._ripple_at is None:
+            self._ripple_at = time.monotonic()  # light up now; the fade follows
+        return "quiet"
+
+    def _do_ripple_step(self):
+        """Send each lit zone its current brightness, then dim it; the last step sends "off"."""
+        self._ripple_at = None
+        if not self.claimed or self.state != self.ACTIVE:
+            self._ripple_level.clear()
+            return
+        zones = {z.index: z for z in self._ripple_zones()}
+        for index in list(self._ripple_level):
+            level = self._ripple_level[index]
+            if index in zones:
+                self._paint_ripple(zones[index], level)
+            if level <= 0 or index not in zones:
+                del self._ripple_level[index]
+            else:
+                self._ripple_level[index] = max(0.0, level - RIPPLE_FADE)
+        if self._ripple_level:
+            self._ripple_at = time.monotonic() + RIPPLE_STEP
+
+    def _paint_ripple(self, zone, level: float, dim: int = 100):
+        e = self.zone_effect(zone)
+        rgb = bytes(int(c * level) * dim // 100 for c in bytes.fromhex(e.color))
+        payload = bytes([zone.index, zone.effects[0x01]]) + rgb + bytes(7) + b"\x01"
+        self.dev.request(F_RGB, 1, payload)
 
     def _do_tick(self):
         """Nothing to do: wakes the worker so it looks at its sleep timer again."""
@@ -246,6 +319,7 @@ class LightingController:
         # learn the feature indexes events arrive on, then listen
         self.dev.feature_index(F_RGB)
         self.dev.feature_index(F_WIRELESS_STATUS)
+        self.dev.on_keypress = self._keypress
         self.dev.listen(self._event)
         if self.config.managed:
             self._do_claim()
@@ -291,6 +365,9 @@ class LightingController:
             return
         for zone in self.zones:
             e = self.zone_effect(zone)
+            if e.effect == HOST_RIPPLE and 0x01 in zone.effects:
+                self._paint_ripple(zone, self._ripple_level.get(zone.index, 0.0), dim)
+                continue
             eid = e.effect if e.effect in zone.effects else (0x01 if 0x01 in zone.effects else None)
             if eid is None:
                 continue
@@ -348,6 +425,11 @@ class LightingController:
                         raise
                     return
                 time.sleep(0.1)
+
+
+    @property
+    def _has_ripple(self) -> bool:
+        return any(e.effect == HOST_RIPPLE for e in self.config.zones.values())
 
 
 class LightingService:
