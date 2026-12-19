@@ -29,14 +29,6 @@ PROBES = [
     ("Effets RGB (8071) infos", 0x8071, 0, b"\xff\xff\x00"),
     ("Effets RGB (8071) zone 0", 0x8071, 0, b"\x00\xff\x00"),
     ("Effets RGB (8071) zone 1", 0x8071, 0, b"\x01\xff\x00"),
-    ("Effets RGB (8071) zone 0 effet 0", 0x8071, 0, b"\x00\x00\x00"),
-    ("Effets RGB (8071) zone 0 effet 1", 0x8071, 0, b"\x00\x01\x00"),
-    ("Effets RGB (8071) zone 0 effet 2", 0x8071, 0, b"\x00\x02\x00"),
-    ("Effets RGB (8071) zone 0 effet 3", 0x8071, 0, b"\x00\x03\x00"),
-    ("Effets RGB (8071) zone 0 effet 4", 0x8071, 0, b"\x00\x04\x00"),
-    ("Effets RGB (8071) zone 0 effet 5", 0x8071, 0, b"\x00\x05\x00"),
-    ("Effets RGB (8071) zone 0 effet 6", 0x8071, 0, b"\x00\x06\x00"),
-    ("Effets RGB (8071) zone 0 effet 7", 0x8071, 0, b"\x00\x07\x00"),
     ("Effets RGB (8071) contrôle", 0x8071, 5, b"\x00"),
     ("Gestion des profils (8101) infos", 0x8101, 0, b""),
     ("Désactivation de touches (4523) infos", 0x4523, 0, b""),
@@ -55,6 +47,34 @@ PROBES = [
     ("Fréquence (8060) actuelle", 0x8060, 1, b""),
     ("Boutons (1B04) nombre", 0x1B04, 0, b""),
 ]
+
+
+def _rgb_summary(dev) -> list[str]:
+    """Every effect of every lighting zone, raw and by name (reads only)."""
+    from .lighting import EFFECTS  # imported here: lighting needs GLib
+    out = ["Effets d'éclairage par zone :"]
+    try:
+        zones = dev.request(0x8071, 0, b"\xff\xff\x00")[2]
+    except HidppError as e:
+        return out + [f"  {e}"]
+    for z in range(min(zones, 8)):
+        try:
+            info = dev.request(0x8071, 0, bytes([z, 0xFF, 0]))
+        except HidppError as e:
+            out.append(f"  zone {z} : {e}")
+            continue
+        location, count = int.from_bytes(info[2:4], "big"), info[4]
+        out.append(f"  zone {z} (emplacement {location}, {count} effets) :")
+        for e in range(min(count, 32)):
+            try:
+                r = dev.request(0x8071, 0, bytes([z, e, 0]))
+            except HidppError as err:
+                out.append(f"    effet {e} : {err}")
+                continue
+            eid = int.from_bytes(r[2:4], "big")
+            name = EFFECTS.get(eid, ("inconnu de Hidra",))[0]
+            out.append(f"    effet {e} : {eid:#04x} {name} · {r[:10].hex(' ')}")
+    return out
 
 
 def device_report(dev: HidppDevice, kind: str, name: str, product_id: int, connection: str,
@@ -97,6 +117,8 @@ def device_report(dev: HidppDevice, kind: str, name: str, product_id: int, conne
             lines.append(f"  {title} : {dev.request(feature, func, params).hex(' ')}")
         except HidppError as e:
             lines.append(f"  {title} : {e}")
+    if 0x8071 in declared:
+        lines += [""] + _rgb_summary(dev)
     if extra:
         lines.append("")
         lines += extra

@@ -42,9 +42,12 @@ EFFECTS = {
     0x04: ("Vague", {"period": 6, "direction": 9}),
     0x16: ("Vague", {"saturation": 1, "period": 6, "intensity": 8, "direction": 9}),
     0x0B: ("Ondulation", {"color": 0, "period": 4}),
+    # newer keyboards (G915 X): ripple with saturation; layout from Solaar's captures
+    0x17: ("Ondulation", {"color": 0, "saturation": 3, "period": 6}),
 }
+RIPPLES = (0x0B, 0x17)  # their period is a speed step (2-200), not milliseconds
 # order shown in the UI; for the same label the first supported id wins
-ORDER = [0x00, 0x01, 0x0A, 0x15, 0x03, 0x16, 0x04, 0x0B]
+ORDER = [0x00, 0x01, 0x0A, 0x15, 0x03, 0x16, 0x04, 0x0B, 0x17]
 ZONE_NAMES = {"keyboard": {1: "Touches", 2: "Logo", 3: "Côté gauche", 4: "Côté droit", 5: "Tout le clavier"},
               "mouse": {1: "Principale", 2: "Logo", 3: "Côté gauche", 4: "Côté droit", 5: "Toute la souris"}}
 
@@ -69,7 +72,7 @@ class ZoneEffect:
             p[o:o + 3] = bytes(c * dim // 100 for c in rgb)
         if "period" in layout:
             o = layout["period"]
-            period = self.period if effect_id != 0x0B else max(20, min(200, self.period // 50))
+            period = self.period if effect_id not in RIPPLES else max(20, min(200, self.period // 50))
             p[o:o + 2] = int(period).to_bytes(2, "big")
         if "intensity" in layout:
             p[layout["intensity"]] = 100

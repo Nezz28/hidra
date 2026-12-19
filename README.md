@@ -69,7 +69,7 @@ Si la version de ta distribution ne connaît pas ton casque, une version compil�
 **Claviers (expérimental, jamais essayé sur un vrai clavier)** — filaires ou sans fil via leur récepteur
 (Lightspeed, Unifying, Bolt). Hidra ne propose que ce que le clavier déclare savoir faire, parmi : batterie,
 luminosité du rétroéclairage, touches F1-F12 ou multimédia par défaut, touches à désactiver (Windows, Verr. Maj…),
-choix du profil actif (M1, M2…), et **couleurs et effets** (couleur fixe, respiration, cycle, vague…) par zone.
+choix du profil actif (M1, M2…), et **couleurs et effets** (couleur fixe, respiration, cycle, vague, ondulation…) par zone.
 Pour garder les couleurs choisies, Hidra prend la main sur l'éclairage comme G HUB : il reste alors ouvert en
 arrière-plan (fermer la fenêtre ne le quitte pas, il se lance tout seul à la connexion), baisse la lumière quand
 le clavier n'est plus utilisé puis l'éteint, et la rallume à la première touche. Le bouton ⏻ de l'accueil quitte
